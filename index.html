@@ -27,6 +27,7 @@ a{color:inherit}
 .sub{color:var(--mut);margin:2px 0 0}
 .hd.band{padding-block:14px}
 .scan{font-size:14px;color:var(--mut);margin:0;white-space:nowrap}
+#stale{display:block;font-size:14px;margin-top:2px}#stale[hidden]{display:none}
 button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 button:hover,.btn:hover{border-color:var(--ink)}
 :focus-visible{outline:3px solid var(--sup);outline-offset:2px}
@@ -182,7 +183,7 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px;margin:0}
   <div class="top">
     <div>
       <h1>Cladith scout</h1>
-      <p class="sub">Every live Cladith landing, ranked by Chromium per deployment for your army. <span class="scan" id="src">Loading…</span></p>
+      <p class="sub">Every live Cladith landing, ranked by Chromium per deployment for your army. <span class="scan" id="src">Loading…</span> <span class="soon" id="stale" hidden>The auto-scan looks paused, so these numbers may be out of date.</span></p>
     </div>
     <div class="acts" style="margin:0"><button type="button" id="theme" class="ghost tbtn">Light mode</button><a class="btn" href="#mine" id="minelink" hidden>Update the scan</a></div>
   </div>
@@ -366,7 +367,7 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px;margin:0}
     <p class="small">Only you see this part.</p>
     <div class="acts"><label class="btn pri" for="file">Load scan file<input type="file" id="file" accept=".json,.har,.txt,application/json"></label></div>
     <p class="small" id="savest" aria-live="polite"></p>
-    <p>Your <b>Cladith Auto</b> window updates this page for everyone every 15 minutes while it runs. Dropping a scan file here only shows it on this computer.</p>
+    <p>Your <b>Cladith Auto</b> window updates this page for everyone every few minutes while it runs. Dropping a scan file here only shows it on this computer.</p>
     <p class="small">No scout? In the game press F12, then Network, tick <i>Disable cache</i>, filter <code>/\/\d+$/</code>, refresh, wait 30 seconds and Export HAR (sanitized). Never use “Copy as cURL”, “Copy as fetch” or a HAR “with sensitive data”: those carry your login token. The page warns you if a file has one.</p>
   </div>
   <div>
@@ -773,6 +774,15 @@ function cutCount() {
   $('stopn').textContent = `${n} Cladith landing${n === 1 ? '' : 's'} above this cutoff`;
 }
 
+function stamp() {
+  const now = Date.now(), n = Object.values(data.regions || {}).filter(d => !d.withdraw_at || d.withdraw_at > now).length;
+  const at = data.scanned_at ? new Date(data.scanned_at) : null;
+  let age = '', mins = 0;
+  if (at) { mins = Math.max(0, Math.round((now - at.getTime()) / 60000)); age = mins < 60 ? mins + ' min ago' : mins < 2880 ? Math.round(mins / 60) + 'h ago' : Math.round(mins / 1440) + ' days ago'; }
+  $('src').textContent = n + ' live landings' + (at ? ' · scanned ' + at.toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' (' + age + ')' : '') + ' · auto-scans every ~10 min';
+  $('stale').hidden = !(at && mins > 20);
+}
+
 function render() {
   const S = settings();
   const all = army === 'all', tab = TABS.find(x => x.c === army) || TABS[0];
@@ -787,10 +797,7 @@ function render() {
   $('deadf').hidden = !gone.length;
   $('deadsum').textContent = `Marked dead by you (${gone.length})`;
   $('deadlist').innerHTML = gone.map(d => `<li><span>${esc(label(d))}</span><button type="button" class="deadb" data-undead="${esc(dkey(d))}">Bring back</button></li>`).join('');
-  const at = data.scanned_at ? new Date(data.scanned_at) : null;
-  let age = '';
-  if (at) { const mins = Math.max(0, Math.round((now - at.getTime()) / 60000)); age = mins < 60 ? mins + ' min ago' : mins < 2880 ? Math.round(mins / 60) + 'h ago' : Math.round(mins / 1440) + ' days ago'; }
-  $('src').textContent = live.length + ' live landings' + (at ? ' · scanned ' + at.toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' (' + age + ')' : '');
+  stamp();
   let rows = [];
   if (all) {
     for (const d of regs) {
@@ -1017,12 +1024,13 @@ async function pollScan() {
     const r = await fetch('scan.json?t=' + Date.now(), {cache: 'no-store'});
     if (!r.ok) return;
     const s = await r.json();
-    if (s && s.regions && newer(s, data)) { setData(s); fromShared = true; render(); }
+    if (s && s.regions && newer(s, data)) { setData(s); fromShared = true; render(); return; }
   } catch (e) {}
+  stamp();
 }
 
 async function boot() {
-  pollScan(); setInterval(pollScan, 300000);
+  pollScan(); setInterval(pollScan, 60000);
   if (!self.claude || !self.claude.use) return;
   try {
     const user = await self.claude.use('user');
