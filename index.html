@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cladith scout</title>
+<meta name="claude:search" content="A Cladith landing ranker for the browser game ChromeDome. A short setup asks about your corp doctrines, dome buildings, skills and morale, then it ranks every live alien landing by Chromium earned per deployment point, shows the best army for each landing, the best send size and where to stop. Side panel of settings with hover explanations, a cutoff slider, colors per unit type, and a way to mark landings dead on your own computer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffafc,#16131d);--ink:light-dark(#2b2233,#f4eefa);--mut:light-dark(#6e6380,#b4aac6);--line:light-dark(#eddff0,#2f2a3b);--panel:light-dark(#faf2f8,#1e1a28);--acc:light-dark(#d9578f,#ff9cc6);--sup:light-dark(#6f5bd0,#bcadff);--gray:light-dark(#cfc4d8,#4b4459);--warn:light-dark(#fff0f5,#3a1f2e);--tip:light-dark(#2b2233,#f4eefa);--tipink:light-dark(#ffffff,#1d1825);--priink:light-dark(#ffffff,#2a1424);--chipink:light-dark(#ffffff,#1b1622);--c80:light-dark(#2e9c6f,#8fe3bf);--c82:light-dark(#d4742f,#ffc49b);--c84:light-dark(#3780c4,#9dd0ff);--c86:light-dark(#7a5bd6,#c9b6ff);--c85:light-dark(#b88a12,#ffe08a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(16px,2.5vw,32px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-family:Nunito,Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(26px,3vw,32px)}
+h2{font-size:24px;margin-bottom:8px}
+h3{font-size:18px}
+p{margin:.4em 0;max-width:70ch}
+a{color:inherit}
+.hd{background:linear-gradient(120deg,var(--panel),color-mix(in srgb,var(--acc) 12%,var(--panel)));border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between}
+.sub{color:var(--mut);margin:2px 0 0}
+.hd.band{padding-block:14px}
+.scan{font-size:14px;color:var(--mut);margin:0;white-space:nowrap}
+button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:hover,.btn:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--sup);outline-offset:2px}
+.pri{background:var(--acc);border-color:var(--acc);color:var(--priink)}
+.pri:hover{border-color:var(--ink)}
+.ghost{background:transparent}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.msg{margin-top:12px;padding:10px 14px;border-radius:8px;background:var(--warn);border:1px solid var(--acc);display:none}
+.msg.on{display:block}
+.layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:32px;align-items:start}
+.side{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;min-height:48px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"";width:9px;height:9px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;rotate:-45deg;transition:rotate .15s;flex:none;margin-inline:2px 4px}
+details[open]>summary::before{rotate:45deg}
+@media(prefers-reduced-motion:reduce){summary::before{transition:none}}
+#cfg>summary{padding:10px 16px;flex-wrap:wrap}
+#cfg>summary b{font:700 20px Nunito,sans-serif}
+.sumline{flex-basis:100%;padding-inline-start:23px;font-size:14px;color:var(--mut)}
+.cfg{padding:0 16px 16px;display:grid;gap:14px}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 0;display:grid;gap:10px}
+legend{font-weight:700;font-size:15px;padding:0 6px 0 0}
+label{display:grid;gap:3px;font-size:14px;color:var(--mut)}
+.lab{display:flex;align-items:center;gap:4px}
+label small,.hint{font-size:13px;color:var(--mut)}
+input[type=number],input[type=text]{font:16px Inter,sans-serif;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.chk{display:flex;align-items:center;gap:10px;min-height:40px;color:var(--ink);font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--acc);flex:none}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cut{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cut label{color:var(--ink);font-weight:600}
+.auto{font-size:13px;color:var(--sup);font-weight:600}
+.tip{position:relative;display:inline-flex}
+.tip>button{min-height:24px;width:24px;padding:0;border-radius:50%;font:700 13px Inter,sans-serif;color:var(--mut);background:transparent;border:1.5px solid var(--gray)}
+.tip>span{display:none;position:fixed;z-index:30;left:8px;top:0;width:min(300px,80vw);background:var(--tip);color:var(--tipink);font:400 13px/1.45 Inter,sans-serif;padding:10px 12px;border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0/.25);text-align:start}
+.tip:hover>span,.tip:focus-within>span{display:block}
+.tip span b{font-weight:700}
+.tip span ul{margin:4px 0;padding-left:1.1em}
+.tip code{background:rgb(127 127 127/.3);color:inherit}
+.known>summary{min-height:32px;font-size:13px;font-weight:600;color:var(--sup)}
+.known ul{margin:0;padding-left:1.2em;font-size:13px;color:var(--mut)}
+.resetq{background:var(--bg);border:1px solid var(--acc);border-radius:10px;padding:10px 12px;font-size:14px;display:grid;gap:8px}
+.resetq p{margin:0}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{border-radius:99px}
+.tabs button[aria-pressed=true]{background:var(--acc);color:var(--priink);border-color:var(--acc)}
+.lead{font-size:17px;margin:14px 0 6px}
+.lead b{color:var(--acc)}
+.check{font-size:14px;color:var(--mut);margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--sup);background:var(--panel);border-radius:0 8px 8px 0;max-width:none}
+.check b{color:var(--ink)}
+ol{list-style:none;margin:0;padding:0}
+.hdr,.row{display:grid;grid-template-columns:2.2em minmax(0,1.3fr) minmax(0,.8fr) minmax(0,1.25fr);gap:4px 16px;align-items:center}
+.hdr{font-size:13px;color:var(--mut);padding:8px 0;border-bottom:2px solid var(--ink)}
+.row{padding:10px 0;border-bottom:1px solid var(--line)}
+.rk{font:700 18px Nunito,sans-serif;color:var(--mut);text-align:right}
+.who a{font-weight:700;font-size:17px;text-decoration:none}
+.who a::after{content:" ↗";color:var(--acc);font-weight:600}
+.who a:hover{color:var(--acc)}
+.meta{display:block;font-size:13px;color:var(--mut);line-height:1.4}
+.sc{display:flex;align-items:center;gap:12px}
+.unit{font:700 13px Inter,sans-serif;padding:3px 10px;border-radius:99px;background:var(--u,var(--ink));color:var(--chipink);white-space:nowrap;min-width:5.4em;text-align:center}
+.u80{--u:var(--c80)}.u82{--u:var(--c82)}.u84{--u:var(--c84)}.u86{--u:var(--c86)}.u85{--u:var(--c85)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--u);display:inline-block;flex:none}
+.low .unit{opacity:.45}
+.low .val{color:var(--mut)}
+.val{font:800 24px Nunito,sans-serif;min-width:2.2em;text-align:right}
+.plan{font-size:15px}
+.go{font-weight:600}
+.stop{font-weight:600;color:var(--acc)}
+.low .stop,.low .go{color:var(--mut)}
+.me{display:block;font-size:13px;color:var(--sup);font-weight:600}
+.under{margin-top:14px;border:1px solid var(--line);border-radius:10px}
+.under>summary{padding:6px 14px;font-weight:600}
+.under ol{padding:0 14px 6px}
+.note{font-size:14px;color:var(--mut);margin-top:14px}
+.how{margin-top:18px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.how>summary{padding:6px 14px;font-weight:600}
+.how>div{padding:0 16px 12px}
+.steps{margin:0;padding-left:1.3em}
+.steps li{margin:.35em 0;max-width:70ch}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.small{font-size:14px;color:var(--mut)}
+.mine{background:var(--panel);border-top:3px solid var(--acc)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:32px}
+textarea{width:100%;min-height:240px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.drop{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 85%,transparent);border:4px dashed var(--acc);display:none;align-items:center;justify-content:center;font:700 28px Nunito,sans-serif;z-index:9}
+.drop.on{display:flex}
+.wiz{position:fixed;inset:0;z-index:20;background:rgb(10 12 16/.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.card{background:var(--bg);color:var(--ink);border-radius:14px;width:min(520px,100%);max-height:calc(100vh - 32px);overflow:auto;padding:22px;box-shadow:0 20px 60px rgb(0 0 0/.35);display:grid;gap:12px}
+.card fieldset{border-top:0;padding-top:0}
+.card legend{display:none}
+.dots{display:flex;gap:6px}
+.dots i{width:28px;height:4px;border-radius:2px;background:var(--line)}
+.dots i.on{background:var(--acc)}
+.card .acts{justify-content:space-between;margin:4px 0 0}
+.nonk .nk{display:none!important}
+select{font:16px Inter,sans-serif;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+details.check{padding:0}
+details.check>summary{padding:8px 12px;align-items:flex-start;min-height:44px}
+details.check>summary::before{margin-top:7px}
+.ckb{padding:0 12px 12px;display:grid;gap:10px}
+.brk{border-collapse:collapse;width:100%;font-size:14px;color:var(--ink)}
+.brk td{vertical-align:top}
+.brk tr.kg td{border-top:1px solid var(--line);font-weight:600;padding:6px 0 3px}
+.brk tr.kg:first-child td{border-top:0}
+.brk tr.ks td{padding:2px 0;color:var(--mut);font-weight:400}
+.brk tr.ks td:first-child{padding-left:20px}
+.brk td:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;padding-left:12px;font-weight:600}
+.brk .tot td{border-top:2px solid var(--ink);font-weight:700;font-size:15px;padding-top:6px}
+.brk small{display:block;color:var(--mut);font-size:12px;font-weight:400}
+.ckfix{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:end}
+.ckwhy{margin:0;padding-left:1.2em;font-size:13px;color:var(--mut)}
+.ckwhy li{margin:.2em 0}
+.card details.check{margin:0}
+.card .ckfix{grid-template-columns:repeat(2,minmax(0,1fr))}
+details[open] .cko{display:none}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px;margin:0}
+.cutrow{display:flex;align-items:baseline;gap:8px}
+.cutv{font:800 26px Nunito,sans-serif;color:var(--acc)}
+.cutn{font-size:13px;color:var(--sup);font-weight:700}
+.deadb{min-height:0;padding:0;margin:0;border:0;background:none;font:600 12px Inter,sans-serif;color:var(--mut);text-decoration:underline dotted;text-underline-offset:3px;display:inline}
+.deadb:hover{color:var(--acc)}
+.deadl .deadb{min-height:28px;padding:0 10px;border:1px solid var(--line);border-radius:99px;text-decoration:none;display:inline-flex}
+.deadl{list-style:none;margin:0;padding:4px 14px 10px;display:grid;gap:6px}
+.deadl li{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+.tbtn{min-height:36px;font-size:14px;padding:0 12px}
+.tabs button{gap:7px}
+.foot{border-top:1px solid var(--line);color:var(--mut);font-size:14px;text-align:center}
+.foot b{color:var(--acc)}
+.ah{font:800 15px Nunito,sans-serif;margin:14px 0 6px;color:var(--sup)}
+.ctab{overflow-x:auto;margin:8px 0}
+.ctab table{border-collapse:collapse;font-size:14px;width:100%}
+.ctab th,.ctab td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+.ctab th:first-child,.ctab td:first-child{text-align:left;min-width:16em}
+.ctab th{font-weight:600;color:var(--mut)}
+.ctab td small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.inner{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.inner>summary{padding:6px 14px;font-weight:600}
+.inner>div{padding:0 14px 10px}
+.inner h4{font:800 14px Nunito,sans-serif;margin:14px 0 4px;color:var(--sup)}
+.prices{display:grid;grid-template-columns:repeat(auto-fill,minmax(15em,1fr));gap:2px 16px}
+.soon{color:light-dark(#b45309,#ffc773);font-weight:700}
+[hidden]{display:none!important}
+@media(max-width:959px){.layout{grid-template-columns:minmax(0,1fr);gap:18px}.side{position:static;max-height:none}}
+@media(max-width:640px){.hdr{display:none}.row{grid-template-columns:2em minmax(0,1fr);row-gap:6px}.row>.sc,.row>.plan{grid-column:2}.row .val{min-width:0;text-align:left}}
+</style>
+</head>
+<body>
+<div class="drop" id="drop">Drop the scan file</div>
+<header class="band hd"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Cladith scout</h1>
+      <p class="sub">Every live Cladith landing, ranked by Chromium per deployment for your army. <span class="scan" id="src">Loading…</span></p>
+    </div>
+    <div class="acts" style="margin:0"><button type="button" id="theme" class="ghost tbtn">Light mode</button><a class="btn" href="#mine" id="minelink" hidden>Update the scan</a></div>
+  </div>
+  <div class="msg" id="msg" role="alert"></div>
+</div></header>
+
+<main class="band"><div class="wrap layout">
+  <aside class="side">
+    <details id="cfg" open>
+      <summary><b>Your numbers</b><span class="sumline" id="sumline"></span></summary>
+      <div class="cfg">
+        <div class="cut"><label for="stop"><span class="lab">Skip landings paying under<span class="tip"><button type="button" aria-label="About the cutoff">?</button><span>Landings that pay less than this per deployment point fold away at the bottom, and stop points use it too. <b>200</b> is a good line with no beacon buffs: you'd rather spend that deployment elsewhere.</span></span></span><span class="cutrow"><span class="cutv" id="stopv">200</span><small>Chromium per deployment</small></span><input type="range" id="stop" min="0" max="1000" step="5" value="200"><span class="cutn" id="stopn" aria-live="polite"></span></label></div>
+
+        <fieldset id="fs_corp"><legend>Your corporation</legend>
+          <label><span class="lab">Your corporation<span class="tip"><button type="button" aria-label="About your corporation">?</button><span>Picks whose Outposts and Crystals of Power to use. They come from the latest scan, for every corp with structures in a landing's region. Any landing without data uses the default Outpost level.<br><br>Pick "Other" if yours isn't listed.</span></span></span><select id="corp"></select></label>
+          <div class="lab"><label class="chk"><input type="checkbox" id="gate" checked> My corp holds a Gate of Power</label><span class="tip"><button type="button" aria-label="About Gates of Power">?</button><span><b>+10% unit power</b> for every member of the corp that holds one, everywhere. <b>Only one counts</b>, even if your corp holds more. There are 3 on the map.<span class="nk"> Neko holds 1.</span></span></span></div>
+          <div class="two">
+            <label><span class="lab">Default Outpost<span class="tip"><button type="button" aria-label="About the default Outpost level">?</button><span><b>+5% unit power per level</b> (up to 10), only in that region and only for the corp that built it.<br><br><b>This is the default level</b>, used for any landing where no Outpost data is found, like a region where your corp hasn't built one yet (you'd likely build one where you attack). Known real levels for your corp are used where the page has them.</span></span></span><input type="number" id="outpost" min="0" max="10" step="1" value="3"></label>
+            <span></span>
+          </div>
+          <p class="auto" id="autoout">Known Outposts and Crystals use their real levels. Missing data uses the default Outpost level.</p>
+          <details class="known" id="known"><summary id="knownsum">See known data</summary><ul id="knownlist"></ul></details>
+          <div class="lab" style="font-size:14px;color:var(--mut)">Chromium doctrines your corp runs<span class="tip"><button type="button" aria-label="About Chromium bonus">?</button><span><b>Chromium bonus</b> multiplies everything a Cladith pays.<ul><li>Chromium Extraction Mandate: +20%</li><li>Chromium Supremacy: +50%</li></ul>Nothing else in the game adds to Cladith Chromium (Trains only help auto-defense).<span class="nk"> Neko runs both: +70%.</span></span></span></div>
+          <label class="chk"><input type="checkbox" id="mandate" checked> Chromium Extraction Mandate (+20%)</label>
+          <label class="chk"><input type="checkbox" id="supremacy" checked> Chromium Supremacy (+50%)</label>
+        </fieldset>
+
+        <fieldset id="fs_dome"><legend>Your dome</legend>
+          <div class="two">
+            <label><span class="lab">Battle Center Branches<span class="tip"><button type="button" aria-label="About Battle Center Branches">?</button><span>Dome building. <b>+1% unit power each</b>, added to the same pile as Outposts, Gates and Crystals. Each extra one costs 25% more than the last.</span></span></span><input type="number" id="bcb" min="0" step="1" value="10"></label>
+            <label><span class="lab">Global Military Power<span class="tip"><button type="button" aria-label="About Global Military Power">?</button><span>Dome skill. <b>×1.01 per level</b> (up to 20), multiplying all unit power on top of everything else.</span></span></span><input type="number" id="gmp" min="0" max="20" step="1" value="0"></label>
+          </div>
+          <div class="lab" style="font-size:14px;color:var(--mut)">Training skill levels<span class="tip"><button type="button" aria-label="About training">?</button><span>Each level adds to that unit's <b>base power</b>:<ul><li>Infantry +0.05 (2% of 2.5)</li><li>APC +4 (2% of 200)</li><li>Tanks +9 (2% of 450)</li><li>Mech +36 (2% of 1,800)</li><li>Aircraft +20</li></ul></span></span></div>
+          <div class="three">
+            <label>Infantry<input type="number" id="tr80" min="0" max="20" step="1" value="0"></label>
+            <label>APC<input type="number" id="tr82" min="0" max="20" step="1" value="0"></label>
+            <label>Tanks<input type="number" id="tr84" min="0" max="20" step="1" value="0"></label>
+            <label>Mech<input type="number" id="tr86" min="0" max="20" step="1" value="0"></label>
+            <label>Aircraft<input type="number" id="tr85" min="0" max="20" step="1" value="0"></label>
+          </div>
+          <p class="hint">Don't count against Cladith: Monster Hunter (perk or doctrine), Boss Hunter, Subjugation Array, Titan Resonance Spire, Conflict Nexus.</p>
+        </fieldset>
+
+        <fieldset id="fs_army"><legend>Your army</legend>
+          <div class="two">
+            <label><span class="lab">Morale<span class="tip"><button type="button" aria-label="About morale">?</button><span>The <b>morale ×</b> line in your unit attack breakdown when you send, usually about 1.5 to 1.8.<br><br>Luxuries raise it, and so do Air Purifiers and Repair Kits, which your dome burns from storage for a boost (a dome skill makes them stronger). Biosphere ratings can raise it too.</span></span></span><input type="number" id="morale" step="0.01" value="1.66"></label>
+            <label><span class="lab">Deployment per send<span class="tip"><button type="button" aria-label="About deployment">?</button><span>Your <b>max deployment capacity</b>. Unit sizes: Infantry 0.05, APC 3, Tanks 5, Mech 10, Aircraft 4.<br><br><b>Infantry Numbers:</b> against Cladith only, Infantry gets an attack multiplier for how many you send at once. The more Infantry in one send, the higher it goes:<ul><li>5,000 deployment (100k Infantry): ×2.0</li><li>6,300: ×2.1</li><li>7,900: ×2.2</li><li>10,000: ×2.3</li><li>12,600: ×2.4</li><li>15,800: ×2.5</li></ul><b id="numyou"></b> Suppression Grid caps it at ×2. In the game you only see it by hovering Infantry's attack on a Cladith.</span></span></span><input type="number" id="cap" step="10" value="15270"></label>
+          </div>
+          <label><span class="lab">Beacon Black core buffs %<span class="tip"><button type="button" aria-label="About beacon Black core buffs">?</button><span>The total of all your beacon <b>Black core</b> buffs. Each one shows under Active buffs as "+15% unit power in non-PvP fights", and they sit in the Situational part of your attack breakdown.<br><br><b>Where they work:</b> members of the beacon owner's corp get them in every region. Everyone else only gets them while their city is in the beacon's region.<br><br><b>Most of the time, leave this at 0.</b></span></span></span><input type="number" id="black" step="0.1" value="0"></label>
+          <div class="lab" style="font-size:14px;color:var(--mut)">Armies you have<span class="tip"><button type="button" aria-label="About armies you have">?</button><span>The <b>Best army</b> tab only picks from these. Untick a unit type you don't have enough of to fill a send (most people have few Aircraft). Each unit's own tab always shows every landing.</span></span></div>
+          <div class="three">
+            <label class="chk"><input type="checkbox" id="own80" checked> Infantry</label>
+            <label class="chk"><input type="checkbox" id="own82" checked> APC</label>
+            <label class="chk"><input type="checkbox" id="own84" checked> Tanks</label>
+            <label class="chk"><input type="checkbox" id="own86" checked> Mech</label>
+            <label class="chk"><input type="checkbox" id="own85"> Aircraft</label>
+          </div>
+          <div class="lab" style="font-size:14px;color:var(--mut)">Combat boosters (strongly recommended)<span class="tip"><button type="button" aria-label="About combat boosters">?</button><span><b>Medicine: ×1.25 attack and +20% unit health</b>, so your units last longer in the 5-minute fight and deal more damage before they die.<br><br><b>Standard Munitions: ×2 attack</b> (×1.5 under Signal Jamming).<br><br>Together that's about <b>×3 damage</b> from the same send, for 1 Medicine and 3 Munitions per deployment point.</span></span></div>
+          <div class="two">
+            <label class="chk"><input type="checkbox" id="med" checked> Use Medicine</label>
+            <label class="chk"><input type="checkbox" id="mun" checked> Use Standard Munitions</label>
+          </div>
+          <label class="chk"><input type="checkbox" id="ucost"> Subtract unit cost (my estimate)<span class="tip"><button type="button" aria-label="About unit cost">?</button><span>Off by default: scores don't count what your lost units cost to build, because that depends a lot on how well you produce them.<br><br>Turn it on to subtract my best-faith estimate, in Chromium per deployment point lost: <b>Mech about 24</b>, <b>Aircraft about 42</b>, Tanks about 2.5, APC about 1, Infantry under 1. How I got these is under "Assumptions" below the list.</span></span></label>
+        </fieldset>
+
+        <details>
+          <summary style="min-height:40px;font-size:14px;font-weight:600">Outpost manual override</summary>
+          <label><span class="lab">Outposts and Crystals by region<span class="tip"><button type="button" aria-label="About Outposts by region">?</button><span>Only needed if the page has a level wrong for your corp, like an Outpost you just upgraded. What you type here wins over the page's data.<br><br><b>Crystal of Power: +35% unit power</b> in its region for the corp holding it.<br><br>Format is region:Outpost level:Crystals. <code>45:5:1</code> = Region 45, Outpost 5, one Crystal. <code>30:0</code> = no Outpost in Region 30.</span></span></span><input type="text" id="over" value="" placeholder="e.g. 45:5:1, 30:0"></label>
+        </details>
+
+        <div class="acts" style="margin:0"><button id="rerun" type="button">Run setup tutorial again</button><button id="defaults" type="button" class="ghost">Reset to example</button></div>
+        <div class="resetq" id="resetq" hidden role="alertdialog" aria-label="Reset settings">
+          <p>This sets <b>every</b> setting back to the example numbers from a Neko player: Neko, Gate of Power, +70% Chromium, 10 Battle Center Branches, morale 1.66, 15,270 deployment and max boosters. It also clears Advanced. Your own numbers are lost.</p>
+          <div class="acts" style="margin:0"><button type="button" id="resetyes" class="pri">Yes, reset</button><button type="button" id="resetno" class="ghost">Cancel</button></div>
+        </div>
+      </div>
+    </details>
+  </aside>
+
+  <section aria-label="Ranking">
+    <div class="tabs" id="tabs" role="group" aria-label="Army"></div>
+    <p class="lead" id="lead"></p>
+    <details class="check" id="check">
+      <summary id="cksum"></summary>
+      <div class="ckb">
+        <p class="small" style="margin:0">On the landing's page in the game, hover your unit's attack to see its breakdown, then compare it line by line.</p>
+        <div class="two"><label>Landing<select id="ck_r"></select></label><label>Army<select id="ck_u"></select></label></div>
+        <table class="brk" id="ck_tab"></table>
+        <p class="small" style="margin:0;color:var(--ink)"><b>Something different?</b> Set what the game shows:</p>
+        <div class="ckfix">
+          <label>Outpost level here<input type="number" id="ck_out" min="0" max="10" step="1"></label>
+          <label class="chk"><input type="checkbox" id="ck_cry"> Crystal of Power here</label>
+          <label>Medicine ×<input type="number" id="ck_med" step="0.01" min="1"></label>
+          <label>Munitions ×<input type="number" id="ck_mun" step="0.01" min="1"></label>
+        </div>
+        <ul class="ckwhy">
+          <li><b>Short on boosters?</b> The game gives a smaller Medicine or Munitions ×. Type yours to check the rest. It lowers every landing about evenly, so the ranking order still holds.</li>
+          <li><b>Outpost or Crystal different here?</b> Set it above. It's saved, and this landing's scores update.</li>
+          <li><b>Beacon Black core buffs right now?</b> Set them under Your army.</li>
+          <li><b>Matchup off?</b> The landing lost units since the scan (time at the top), which shifts its mix.</li>
+        </ul>
+      </div>
+    </details>
+    <div class="hdr" aria-hidden="true"><span></span><span>Landing</span><span id="hcol">Chromium per deployment</span><span>What to do</span></div>
+    <ol id="list"></ol>
+    <details class="under" id="under"><summary id="undersum"></summary><ol id="list2"></ol></details>
+    <details class="under" id="deadf" hidden><summary id="deadsum"></summary><p class="small" style="margin:0;padding:4px 14px 0">Only on this computer. They come back by themselves once a new scan no longer has them.</p><ul class="deadl" id="deadlist"></ul></details>
+    <p class="note">Pay if the landing dies; half if it leaves alive. Health is as of the scan time at the top. Click a name to open it in the game.</p>
+    <details class="how">
+      <summary>How the scores work</summary>
+      <div>
+      <ol class="steps" style="list-style:decimal">
+        <li>Pay per damage = pool × (1 + your Chromium bonus) ÷ the landing's original HP.</li>
+        <li>Attack per unit = (base + training) × (1 + Gates + Battle Center Branches + Outpost + Crystal) × Global Military Power × morale × beacon Black core × Medicine ×1.25 × Munitions ×2 (×1.5 under Signal Jamming) × field × your units against this landing.</li>
+        <li>The fight runs 5 minutes and units die evenly. Medicine gives +20% unit health; Toxic Bloom makes Infantry 25% frailer.</li>
+        <li>Infantry also gets its Numbers multiplier: the bigger the Infantry send, the more attack each one has. A 5,000 deployment send (100k Infantry) gets about ×2.0 a 12,600 send about ×2.4 and a 15,270 send about ×2.5 (×2 at most under Suppression Grid). It fades as Infantry die during the fight.</li>
+        <li>Scores use the best size for one send. That's usually a full stack, because Infantry hits harder in bigger stacks. When a smaller send pays over 5% more, the row says so (except on landings one send kills: there the score is the kill, since survivors come home and a smaller send just leaves the weak tail). A stop point appears when a full send from there would pay under your cutoff, usually because what's left is a type your army hits poorly (hover the ? next to it). Best army compares all five at their own best send.</li>
+        <li>Score = Chromium earned ÷ deployment lost. What the lost units cost to build is not counted, unless you turn on "Subtract unit cost".</li>
+      </ol>
+      </div>
+    </details>
+    <details class="how" id="assume">
+      <summary>Assumptions (open to review)</summary>
+      <div>
+      <h3 class="ah">Only lost units count</h3>
+      <ul class="steps">
+        <li>Scores divide the Chromium you earn by the deployment you actually lose. Units that survive come back with their boosters and deployment, so they cost you nothing.</li>
+      </ul>
+      <h3 class="ah">Unit cost is not counted (unless you turn it on)</h3>
+      <ul class="steps">
+        <li>Building units costs money, and how much depends on your factories, infrastructure, skills and where you buy. So by default the scores leave it out.</li>
+        <li>"Subtract unit cost" uses my best-faith estimate, in Chromium per deployment point lost: <b>Mech about 24</b>, <b>Aircraft about 42</b>, Tanks about 2.5, APC about 1, Infantry under 1.</li>
+        <li>How I got it: each unit factory's inputs at the game's fair market prices (Dec 30), factories with about ×1.7 production (my own), and $1M ≈ 5,500 Chromium. That's what Dome levels pay on average if you buy Dome 2 to 52 ($7.6B for about 41.7M Chromium).</li>
+      </ul>
+      <details class="inner">
+        <summary>Full breakdown, for anyone who wants to check</summary>
+        <div>
+        <h4>How each number is built</h4>
+        <ul class="steps">
+          <li>I price only the last step: the unit factory's inputs, each at its market price, divided by what the factory makes with my production bonus (about ×1.7). That gives $ per unit. Divide by the unit's size for $ per deployment point, then multiply by 5,500 Chromium per $1M.</li>
+          <li>Inputs are valued at market price whether you buy them or make them. If you make a Large Hull yourself, you could have sold it instead, so its market price is what using it really costs you. Everything further up the chain is already inside that price.</li>
+        </ul>
+        <div class="ctab"><table><thead><tr><th>Unit and recipe (one batch)</th><th>Batch cost</th><th>Makes (with bonus)</th><th>Each</th><th>Per deployment point</th><th>Chromium</th></tr></thead><tbody><tr><td><span class="dot u80"></span> <b>Infantry</b><small>Rifle Factory: 1 Guns + 5 Food → 12</small></td><td>$85</td><td>20.4</td><td>$4.18</td><td>$84</td><td><b>0.5</b></td></tr><tr><td><span class="dot u82"></span> <b>APC</b><small>1 Engine + 2 Tires + 2 Steel Plating + 0.2 Guns → 0.8</small></td><td>$870</td><td>1.36</td><td>$639</td><td>$213</td><td><b>1.2</b></td></tr><tr><td><span class="dot u84"></span> <b>Tanks</b><small>1 Large Hull + 2 Engine + 1 Guns → 0.5</small></td><td>$1,968</td><td>0.85</td><td>$2,316</td><td>$463</td><td><b>2.5</b></td></tr><tr><td><span class="dot u86"></span> <b>Mech</b><small>2.5 Large Hull + 1.5 Rocket Fuel + 1.25 Quantum Processors + 0.2 Navigation Systems → 0.15</small></td><td>$11,016</td><td>0.256</td><td>$43,062</td><td>$4,306</td><td><b>23.7</b></td></tr><tr><td><span class="dot u85"></span> <b>Aircraft</b><small>0.4 Actuators + 0.3 Metal Foam + 1 Engine + 1 Rocket Fuel + 0.5 Advanced Alloys + 0.5 Guns → 0.2</small></td><td>$10,704</td><td>0.351</td><td>$30,537</td><td>$7,634</td><td><b>42.0</b></td></tr></tbody></table></div>
+        <h4>Market prices used</h4>
+        <p class="small">The game's "fair price" from the public API on Dec 30, 2026, with the order book (buy / sell) at that time for reference.</p>
+        <ul class="steps small prices">
+          <li>Guns $74 (52 / 100)</li><li>Food $2.18 (1.90 / 3)</li><li>Engine $420 (310 / 600)</li><li>Tires $152 (152 / none)</li>
+          <li>Steel Plating $65 (56 / 80)</li><li>Large Hull $1,054 (850 / 1,250)</li><li>Rocket Fuel $834 (800 / 1,000)</li>
+          <li>Quantum Processors $4,951 (3,030 / 7,000)</li><li>Navigation Systems $4,704 (3,000 / 6,000)</li>
+          <li>Advanced Alloys $1,138 (610 / 1,850)</li><li>Actuators $14,516 (5,001 / 20,000)</li><li>Metal Foam $10,123 (5,000 / 15,000)</li>
+        </ul>
+        <h4>Where ×1.7 and 5,500 come from</h4>
+        <ul class="steps">
+          <li><b>×1.71 (Mech) and ×1.75 (Aircraft)</b> are my own factories in Region 65 on Dec 30. Mech: Biosphere +20%, Strategic Surge +18%, Industrial and Engineering infrastructure ×1.06 each, Military skill ×1.10. Aircraft: Advanced Manufacturing doctrine +12%, Biosphere +10%, Engineering ×1.06 and Advanced ×1.12 infrastructure, Military and Advanced skills ×1.10 each. For Tanks, APC and Infantry I assumed about ×1.7 too. A factory with no bonuses is ×1.0, which makes every cost about 1.7× higher.</li>
+          <li><b>5,500 Chromium per $1M</b> is the average Dome levels pay if you buy Dome 2 to 52 ($7.6B for about 41.7M Chromium). The next level at Dome 55 pays only about 2,100 per $1M.</li>
+        </ul>
+        <h4>What I left out</h4>
+        <ul class="steps">
+          <li><b>Building slots.</b> A slot could hold something that earns money through population instead. At about $400 per tick per slot (my city's estimate), that adds about $1.6k per Mech and $1.1k per Aircraft (about 4%). For Infantry it adds about $20 each, more than its inputs, but still only about 2 Chromium per deployment point.</li>
+          <li><b>Building the factories</b> (a one-time cost).</li>
+          <li><b>Boosters:</b> 1 Medicine + 3 Standard Munitions per lost deployment point. Munitions have almost no sellers, and making them costs roughly $500 to $900 each, so with Medicine at about $350, boosters cost about 10 to 17 Chromium per point. That's the same for every unit, so it doesn't change which one is best, and boosters still earn far more than they cost (without them, scores drop by about half or more).</li>
+          <li><b>Buy vs sell prices.</b> If you'd sell your inputs at the buy price, your real cost is lower. If you buy at the sell price, it's higher.</li>
+          <li><b>Infantry's other factories:</b> Archery Range ($71 each with no bonus), Grenadier ($27), Energy Disrupter ($44). The Rifle Factory ($7) is the cheapest, so I used it.</li>
+          <li><b>Chromium Refinement.</b></li>
+        </ul>
+        <h4>How much it can swing</h4>
+        <ul class="steps">
+          <li>A factory from ×1 to ×2 and money worth 2,100 to 5,500 Chromium per $1M put Mech anywhere from about 8 to 40 Chromium per deployment point, and Aircraft from about 14 to 74.</li>
+          <li>Aircraft is the shakiest. Actuators and Metal Foam are 83% of its cost, and they trade thinly (Actuators: buy orders at $5,001, sell orders at $20,000).</li>
+        </ul>
+        </div>
+      </details>
+      </div>
+    </details>
+  </section>
+</div></main>
+
+<section class="band mine" id="mine" hidden><div class="wrap cols">
+  <div>
+    <h2>Update the scan</h2>
+    <p class="small">Only you see this part.</p>
+    <div class="acts"><label class="btn pri" for="file">Load scan file<input type="file" id="file" accept=".json,.har,.txt,application/json"></label></div>
+    <p class="small" id="savest" aria-live="polite"></p>
+    <p>Your <b>Cladith Auto</b> window updates this page for everyone every 15 minutes while it runs. Dropping a scan file here only shows it on this computer.</p>
+    <p class="small">No scout? In the game press F12, then Network, tick <i>Disable cache</i>, filter <code>/\/\d+$/</code>, refresh, wait 30 seconds and Export HAR (sanitized). Never use “Copy as cURL”, “Copy as fetch” or a HAR “with sensitive data”: those carry your login token. The page warns you if a file has one.</p>
+  </div>
+  <div>
+    <h2>Discord list</h2>
+    <p class="small">For people who won't click a link: ranked by efficiency, no numbers, with stop points.</p>
+    <div class="two" style="margin:10px 0">
+      <label>Title<input type="text" id="title" value="Cladith scouting report"></label>
+      <label>How many<input type="number" id="top" value="12" min="3" max="40"></label>
+    </div>
+    <div class="acts"><button id="copy" type="button" class="pri">Copy</button><span class="small" id="copied" aria-live="polite"></span></div>
+    <textarea id="out" readonly aria-label="Discord text"></textarea>
+  </div>
+</div></section>
+
+<footer class="band foot"><div class="wrap">Made by <b>Eevee</b> ♡ Discord: <b>LittleEevee</b>. Questions or ideas? Message me in game or on Discord!</div></footer>
+
+<div class="wiz" id="wiz" hidden role="dialog" aria-modal="true" aria-labelledby="wtitle"><div class="card">
+  <div class="dots" id="wdots"></div>
+  <h2 id="wtitle"></h2>
+  <p id="wtext"></p>
+  <div id="wbody"></div>
+  <div class="acts"><button type="button" id="wback" class="ghost">Back</button><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="wskip" class="ghost">Skip</button><button type="button" id="wnext" class="pri">Next</button></span></div>
+</div></div>
+<script>
+{
+const SAMPLE = {"scanned_at":"2026-12-31T19:17:03Z","regions":{"53":{"id":"53","name":"Region 53","active":true,"hp":13666900,"landed_hp":13666900,"salvage":410007,"chromium_pct":35,"withdraw_at":1798995075855,"effects":["suppression_grid"],"effect_mods":{"unit":{},"absorb":{},"jam":1,"inf_cap":2,"taken":1},"rules":{"munitions_ratio":3,"munitions_bonus":1,"medicine_ratio":1,"medicine_bonus":0.25,"medicine_health":0.2,"fight_minutes":5,"needed_margin":1.1,"inf_bonus_min":10000,"inf_bonus_max":10000000,"inf_bonus_cap":4,"withdrawn_salvage_pct":50},"me":{"damage":0,"share":0,"chromium_pct":0},"units":[{"key":"thrall","name":"Thrall","hp":9492652,"count":4747,"unit_hp":2000,"matrix":{"80":3.25,"82":4.5,"84":1.25,"85":1.5,"86":0.85}},{"key":"drone","name":"Drone Swarm","hp":4174248,"count":835,"unit_hp":5000,"matrix":{"80":6.5,"82":3,"84":0.95,"85":0.5,"86":0.85}}]},"74":{"id":"74","name":"Region 74","active":true,"hp":25256914,"landed_hp":25256914,"salvage":833478,"chromium_pct":30,"withdraw_at":1798993395350,"effects":["mine_lattice"],"effect_mods":{"unit":{"82":0.8},"absorb":{},"jam":1,"inf_cap":null,"taken":1},"rules":{"munitions_ratio":3,"munitions_bonus":1,"medicine_ratio":1,"medicine_bonus":0.25,"medicine_health":0.2,"fight_minutes":5,"needed_margin":1.1,"inf_bonus_min":10000,"inf_bonus_max":10000000,"inf_bonus_cap":4,"withdrawn_salvage_pct":50},"me":{"damage":0,"share":0,"chromium_pct":0},"units":[{"key":"stalker","name":"Stalker","hp":11594908,"count":580,"unit_hp":20000,"matrix":{"80":4.5,"82":2.8,"84":1.75,"85":1,"86":1.5}},{"key":"spitter","name":"Spitter","hp":13662006,"count":274,"unit_hp":50000,"matrix":{"80":0.75,"82":1.45,"84":1.25,"85":4.5,"86":2.25}}]},"81":{"id":"81","name":"Region 81","active":true,"hp":8351514,"landed_hp":8351514,"salvage":250545,"chromium_pct":20,"withdraw_at":1798994355710,"effects":["toxic_bloom"],"effect_mods":{"unit":{},"absorb":{"80":0.75},"jam":1,"inf_cap":null,"taken":1},"rules":{"munitions_ratio":3,"munitions_bonus":1,"medicine_ratio":1,"medicine_bonus":0.25,"medicine_health":0.2,"fight_minutes":5,"needed_margin":1.1,"inf_bonus_min":10000,"inf_bonus_max":10000000,"inf_bonus_cap":4,"withdrawn_salvage_pct":50},"me":{"damage":0,"share":0,"chromium_pct":0},"units":[{"key":"thrall","name":"Thrall","hp":8351514,"count":4176,"unit_hp":2000,"matrix":{"80":3.25,"82":4.5,"84":1.25,"85":1.5,"86":0.85}}]},"84":{"id":"84","name":"Region 84","active":true,"hp":12077468,"landed_hp":12077468,"salvage":362324,"chromium_pct":30,"withdraw_at":1798961179343,"effects":["toxic_bloom"],"effect_mods":{"unit":{},"absorb":{"80":0.75},"jam":1,"inf_cap":null,"taken":1},"rules":{"munitions_ratio":3,"munitions_bonus":1,"medicine_ratio":1,"medicine_bonus":0.25,"medicine_health":0.2,"fight_minutes":5,"needed_margin":1.1,"inf_bonus_min":10000,"inf_bonus_max":10000000,"inf_bonus_cap":4,"withdrawn_salvage_pct":50},"me":{"damage":0,"share":0,"chromium_pct":0},"units":[{"key":"thrall","name":"Thrall","hp":7425939,"count":3713,"unit_hp":2000,"matrix":{"80":3.25,"82":4.5,"84":1.25,"85":1.5,"86":0.85}},{"key":"drone","name":"Drone Swarm","hp":4651529,"count":931,"unit_hp":5000,"matrix":{"80":6.5,"82":3,"84":0.95,"85":0.5,"86":0.85}}]},"104":{"id":"104","name":"Region 104","active":true,"hp":16249695,"landed_hp":16249695,"salvage":487491,"chromium_pct":25,"withdraw_at":1798999937898,"effects":["suppression_grid"],"effect_mods":{"unit":{},"absorb":{},"jam":1,"inf_cap":2,"taken":1},"rules":{"munitions_ratio":3,"munitions_bonus":1,"medicine_ratio":1,"medicine_bonus":0.25,"medicine_health":0.2,"fight_minutes":5,"needed_margin":1.1,"inf_bonus_min":10000,"inf_bonus_max":10000000,"inf_bonus_cap":4,"withdrawn_salvage_pct":50},"me":{"damage":0,"share":0,"chromium_pct":0},"units":[{"key":"thrall","name":"Thrall","hp":16249695,"count":8125,"unit_hp":2000,"matrix":{"80":3.25,"82":4.5,"84":1.25,"85":1.5,"86":0.85}}]},"117":{"id":"117","name":"Region 117","active":true,"hp":76815882,"landed_hp":76815882,"salvage":2765372,"chromium_pct":40,"withdraw_at":1798980076822,"effects":["toxic_bloom"],"effect_mods":{"unit":{},"absorb":{"80":0.75},"jam":1,"inf_cap":null,"taken":1},"rules":{"munitions_ratio":3,"munitions_bonus":1,"medicine_ratio":1,"medicine_bonus":0.25,"medicine_health":0.2,"fight_minutes":5,"needed_margin":1.1,"inf_bonus_min":10000,"inf_bonus_max":10000000,"inf_bonus_cap":4,"withdrawn_salvage_pct":50},"me":{"damage":0,"share":0,"chromium_pct":0},"units":[{"key":"thrall","name":"Thrall","hp":45248461,"count":22625,"unit_hp":2000,"matrix":{"80":3.25,"82":4.5,"84":1.25,"85":1.5,"86":0.85}},{"key":"stalker","name":"Stalker","hp":7838707,"count":392,"unit_hp":20000,"matrix":{"80":4.5,"82":2.8,"84":1.75,"85":1,"86":1.5}},{"key":"brute","name":"Brute","hp":23728714,"count":60,"unit_hp":400000,"matrix":{"80":0.75,"82":0.8,"84":5,"85":1.4,"86":4.5}}]}},"corp_structures":[{"id":7579,"structure_definition_id":1,"corporation_id":31,"region_id":117,"level":3,"is_enabled":true,"structure_key":"outpost","name":"Outpost"},{"id":7918,"structure_definition_id":1,"corporation_id":31,"region_id":74,"level":2,"is_enabled":true,"structure_key":"outpost","name":"Outpost"},{"id":7968,"structure_definition_id":1,"corporation_id":31,"region_id":53,"level":3,"is_enabled":true,"structure_key":"outpost","name":"Outpost"},{"id":8255,"structure_definition_id":1,"corporation_id":31,"region_id":81,"level":3,"is_enabled":true,"structure_key":"outpost","name":"Outpost"},{"id":8346,"structure_definition_id":1,"corporation_id":31,"region_id":84,"level":3,"is_enabled":true,"structure_key":"outpost","name":"Outpost"},{"id":8957,"structure_definition_id":16,"corporation_id":31,"region_id":16,"level":1,"is_enabled":true,"structure_key":"gate_power","name":"Gate of Power"}],"region_structures":[{"id":7968,"structure_definition_id":1,"corporation_id":31,"corporation_name":"Neko","level":3,"is_enabled":true,"region_id":53},{"id":4096,"structure_definition_id":1,"corporation_id":4,"corporation_name":"Llamatopia","level":8,"is_enabled":true,"region_id":53},{"id":2558,"structure_definition_id":1,"corporation_id":7,"corporation_name":"Planet Express","level":7,"is_enabled":true,"region_id":53},{"id":2481,"structure_definition_id":1,"corporation_id":1,"corporation_name":"Making Crepes","level":2,"is_enabled":true,"region_id":53},{"id":4093,"structure_definition_id":1,"corporation_id":17,"corporation_name":"yolo","level":7,"is_enabled":true,"region_id":53},{"id":4994,"structure_definition_id":1,"corporation_id":20,"corporation_name":"Huginn Industries","level":1,"is_enabled":true,"region_id":53},{"id":7367,"structure_definition_id":1,"corporation_id":3,"corporation_name":"Khaos","level":0,"is_enabled":true,"region_id":53},{"id":7918,"structure_definition_id":1,"corporation_id":31,"corporation_name":"Neko","level":2,"is_enabled":true,"region_id":74},{"id":7195,"structure_definition_id":1,"corporation_id":29,"corporation_name":"HOSTILE ACQUIRINGS","level":9,"is_enabled":true,"region_id":74},{"id":5403,"structure_definition_id":1,"corporation_id":4,"corporation_name":"Llamatopia","level":8,"is_enabled":true,"region_id":74},{"id":529,"structure_definition_id":1,"corporation_id":1,"corporation_name":"Making Crepes","level":9,"is_enabled":true,"region_id":74},{"id":2018,"structure_definition_id":1,"corporation_id":7,"corporation_name":"Planet Express","level":5,"is_enabled":true,"region_id":74},{"id":1386,"structure_definition_id":1,"corporation_id":8,"corporation_name":"Cybersun Industries","level":2,"is_enabled":true,"region_id":74},{"id":4465,"structure_definition_id":1,"corporation_id":21,"corporation_name":"TarisCorp","level":3,"is_enabled":true,"region_id":74},{"id":4990,"structure_definition_id":1,"corporation_id":20,"corporation_name":"Huginn Industries","level":2,"is_enabled":true,"region_id":74},{"id":7160,"structure_definition_id":1,"corporation_id":28,"corporation_name":"Interdyne Pharma","level":2,"is_enabled":true,"region_id":74},{"id":505,"structure_definition_id":1,"corporation_id":15,"corporation_name":"Black tree","level":3,"is_enabled":true,"region_id":74},{"id":2354,"structure_definition_id":1,"corporation_id":2,"corporation_name":"Atlas Global Systems","level":1,"is_enabled":true,"region_id":74},{"id":7405,"structure_definition_id":1,"corporation_id":3,"corporation_name":"Khaos","level":0,"is_enabled":true,"region_id":74},{"id":8255,"structure_definition_id":1,"corporation_id":31,"corporation_name":"Neko","level":3,"is_enabled":true,"region_id":81},{"id":5773,"structure_definition_id":1,"corporation_id":4,"corporation_name":"Llamatopia","level":5,"is_enabled":true,"region_id":81},{"id":2569,"structure_definition_id":1,"corporation_id":7,"corporation_name":"Planet Express","level":8,"is_enabled":true,"region_id":81},{"id":7772,"structure_definition_id":1,"corporation_id":20,"corporation_name":"Huginn Industries","level":4,"is_enabled":true,"region_id":81},{"id":2462,"structure_definition_id":1,"corporation_id":1,"corporation_name":"Making Crepes","level":1,"is_enabled":true,"region_id":81},{"id":7372,"structure_definition_id":1,"corporation_id":3,"corporation_name":"Khaos","level":0,"is_enabled":true,"region_id":81},{"id":8346,"structure_definition_id":1,"corporation_id":31,"corporation_name":"Neko","level":3,"is_enabled":true,"region_id":84},{"id":3820,"structure_definition_id":1,"corporation_id":7,"corporation_name":"Planet Express","level":4,"is_enabled":true,"region_id":84},{"id":7599,"structure_definition_id":1,"corporation_id":20,"corporation_name":"Huginn Industries","level":4,"is_enabled":true,"region_id":84},{"id":2493,"structure_definition_id":1,"corporation_id":1,"corporation_name":"Making Crepes","level":1,"is_enabled":true,"region_id":84},{"id":719,"structure_definition_id":1,"corporation_id":7,"corporation_name":"Planet Express","level":6,"is_enabled":true,"region_id":104},{"id":853,"structure_definition_id":1,"corporation_id":10,"corporation_name":"Immortal Flame","level":6,"is_enabled":true,"region_id":104},{"id":861,"structure_definition_id":1,"corporation_id":4,"corporation_name":"Llamatopia","level":6,"is_enabled":true,"region_id":104},{"id":530,"structure_definition_id":1,"corporation_id":1,"corporation_name":"Making Crepes","level":5,"is_enabled":true,"region_id":104},{"id":846,"structure_definition_id":1,"corporation_id":8,"corporation_name":"Cybersun Industries","level":5,"is_enabled":true,"region_id":104},{"id":728,"structure_definition_id":1,"corporation_id":2,"corporation_name":"Atlas Global Systems","level":6,"is_enabled":true,"region_id":104},{"id":874,"structure_definition_id":1,"corporation_id":9,"corporation_name":"Gold Goblins","level":3,"is_enabled":true,"region_id":104},{"id":8210,"structure_definition_id":1,"corporation_id":33,"corporation_name":"SHAHEEN INC","level":3,"is_enabled":true,"region_id":104},{"id":8132,"structure_definition_id":1,"corporation_id":29,"corporation_name":"HOSTILE ACQUIRINGS","level":2,"is_enabled":true,"region_id":104},{"id":7407,"structure_definition_id":1,"corporation_id":3,"corporation_name":"Khaos","level":0,"is_enabled":true,"region_id":104},{"id":7579,"structure_definition_id":1,"corporation_id":31,"corporation_name":"Neko","level":3,"is_enabled":true,"region_id":117},{"id":5729,"structure_definition_id":1,"corporation_id":4,"corporation_name":"Llamatopia","level":5,"is_enabled":true,"region_id":117},{"id":1728,"structure_definition_id":1,"corporation_id":2,"corporation_name":"Atlas Global Systems","level":5,"is_enabled":true,"region_id":117},{"id":1798,"structure_definition_id":1,"corporation_id":1,"corporation_name":"Making Crepes","level":2,"is_enabled":true,"region_id":117},{"id":2660,"structure_definition_id":1,"corporation_id":7,"corporation_name":"Planet Express","level":5,"is_enabled":true,"region_id":117},{"id":5050,"structure_definition_id":1,"corporation_id":20,"corporation_name":"Huginn Industries","level":2,"is_enabled":true,"region_id":117},{"id":7434,"structure_definition_id":1,"corporation_id":28,"corporation_name":"Interdyne Pharma","level":2,"is_enabled":true,"region_id":117},{"id":8144,"structure_definition_id":1,"corporation_id":33,"corporation_name":"SHAHEEN INC","level":2,"is_enabled":true,"region_id":117},{"id":9072,"structure_definition_id":1,"corporation_id":29,"corporation_name":"HOSTILE ACQUIRINGS","level":2,"is_enabled":true,"region_id":117},{"id":7392,"structure_definition_id":1,"corporation_id":3,"corporation_name":"Khaos","level":0,"is_enabled":true,"region_id":117}],"my_corp_id":31,"corps":[{"id":2,"name":"Atlas Global Systems"},{"id":29,"name":"HOSTILE ACQUIRINGS"},{"id":20,"name":"Huginn Industries"},{"id":28,"name":"Interdyne Pharma"},{"id":3,"name":"Khaos"},{"id":4,"name":"Llamatopia"},{"id":1,"name":"Making Crepes"},{"id":24,"name":"Monkey Inc"},{"id":31,"name":"Neko"},{"id":7,"name":"Planet Express"},{"id":33,"name":"SHAHEEN INC"},{"id":16,"name":"Stark Inc"}]};
+const UNITS = [
+  {c:'80', n:'Infantry', size:0.05, base:2.5, tr:0.05},
+  {c:'82', n:'APC', size:3, base:200, tr:4},
+  {c:'84', n:'Tanks', size:5, base:450, tr:9},
+  {c:'86', n:'Mech', size:10, base:1800, tr:36},
+  {c:'85', n:'Aircraft', size:4, base:900, tr:20}
+];
+const TABS = [{c:'all', n:'Best army'}].concat(UNITS);
+const IDS = ['stop','corp','gate','outpost','mandate','supremacy','bcb','gmp','tr80','tr82','tr84','tr86','tr85','morale','cap','black','med','mun','ucost','own80','own82','own84','own86','own85','over','title','top'];
+/* Neko structures seen on her screens (Dec 29). A scan with Neko's structure list replaces these. */
+const NEKO_KNOWN = {'45': {lvl: 5, cry: 1}, '122': {lvl: 4, cry: 1}, '149': {lvl: 5, cry: 0}, '96': {lvl: 3, cry: 0}};
+/* Eevee's best-faith unit cost, Chromium per deployment point lost (Dec 30): factory inputs at the game's fair
+   prices, her own factories in R65 (Dec 30: Mech x1.71, Aircraft x1.75, others ~x1.7), $1M = 5,500 Chromium (Dome 2-52). */
+const UEST = {'80': 0.5, '82': 1.2, '84': 2.5, '86': 23.7, '85': 42.0};
+const costCr = (u, S) => S.net ? UEST[u.c] : 0;
+const FIELD_UNIT = {ion_storm: '85', hardened_hulls: '84', gravity_well: '86', mine_lattice: '82'};
+const NEKO = '31';
+/* Eevee's list (Dec 30): the Lifetime Stardust leaderboard's top 5 in order, then the other active corps */
+const CORP_TOP = ['Planet Express', 'Llamatopia', 'Atlas Global Systems', 'Huginn Industries', 'Neko'];
+const CORP_MORE = ['HOSTILE ACQUIRINGS', 'Monkey Inc', 'SHAHEEN INC', 'Cybersun Industries', 'yolo', 'Alpaca Industries'];
+const CFG = IDS.filter(id => id !== 'title' && id !== 'top');
+const DEF = {};
+const KEY = 'cladithScout.v2', OLD = 'cladithScout.v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const sum = o => { let s = 0; for (const k in o) s += o[k]; return s; };
+const fmtM = v => v >= 1e9 ? (v/1e9).toFixed(2)+'B' : v >= 1e6 ? (v/1e6).toFixed(1)+'M' : v >= 1e3 ? (v/1e3).toFixed(0)+'k' : String(Math.round(v));
+const FIELD = {gravity_well:'Gravity Well', hardened_hulls:'Hardened Hulls', ion_storm:'Ion Storm', mine_lattice:'Mine Lattice', signal_jamming:'Signal Jamming', suppression_grid:'Suppression Grid', toxic_bloom:'Toxic Bloom'};
+const fname = k => FIELD[k] || String(k).replace(/_/g,' ').replace(/\b\w/g, ch => ch.toUpperCase());
+const cap1 = t => t.charAt(0).toUpperCase() + t.slice(1);
+const val = el => el.type === 'checkbox' ? el.checked : el.value;
+const setv = (el, v) => { if (el.type === 'checkbox') el.checked = v === true || v === 'true'; else el.value = v; };
+
+let data = SAMPLE, army = 'all', fromShared = false, owner = (() => { try { if (/[?&]owner=1/.test(location.search)) localStorage.setItem('cladithScout.owner', '1'); return localStorage.getItem('cladithScout.owner') === '1'; } catch (e) { return false; } })(), db = null, ST = {};
+let ck = {r: null, u: null, med: null, mun: null}, last = {rows: [], S: null};
+
+ST = structMap(data); fillCorps();
+for (const id of IDS) DEF[id] = val($(id));
+if (self.matchMedia && matchMedia('(max-width: 959px)').matches) $('cfg').open = false;
+
+function settings() {
+  const g = id => { const v = parseFloat($(id).value); return isNaN(v) ? 0 : v; };
+  const corp = $('corp').value || NEKO, gate = $('gate').checked ? 1 : 0;
+  const over = {};
+  for (const part of $('over').value.split(/[,;\s]+/)) {
+    const m = part.match(/^R?(\d+):(\d+)(?::(\d+))?$/i);
+    if (m) over[m[1]] = {lvl: +m[2], cry: m[3] ? +m[3] : 0};
+  }
+  const doc = ($('mandate').checked ? 20 : 0) + ($('supremacy').checked ? 50 : 0);
+  return {stop: g('stop'), cap: g('cap') || 15270, morale: g('morale') || 1, black: g('black'), gmp: g('gmp'),
+    flat: 10 * gate + g('bcb'), gates: gate, bcb: g('bcb'), outpost: g('outpost'), corp, over, bonus: doc,
+    med: $('med').checked, mun: $('mun').checked, net: $('ucost').checked,
+    train: {'80': g('tr80'), '82': g('tr82'), '84': g('tr84'), '86': g('tr86'), '85': g('tr85')}};
+}
+
+function known(corp) { const c = ST[corp]; if (c && Object.keys(c.m).length) return c.m; return corp === NEKO ? NEKO_KNOWN : {}; }
+function regionBonus(id, S) {
+  const b = S.over[id];
+  if (b) return {lvl: b.lvl, cry: b.cry, real: true, src: 'you'};
+  const a = known(S.corp)[id];
+  if (a) return {lvl: a.lvl != null ? a.lvl : S.outpost, cry: a.cry || 0, real: a.lvl != null || !!a.cry, src: a.lvl != null ? 'known' : 'default'};
+  return {lvl: S.outpost, cry: 0, real: false, src: 'default'};
+}
+function corpIds() {
+  const byName = new Map();
+  for (const c of (data.corps || [])) byName.set(String(c.name).toLowerCase(), String(c.id));
+  for (const id in ST) if (ST[id].name) byName.set(ST[id].name.toLowerCase(), id);
+  byName.set('neko', NEKO);
+  return n => byName.get(n.toLowerCase()) || 'name:' + n;
+}
+function fillCorps() {
+  const sel = $('corp'), cur = sel.value || NEKO, idOf = corpIds();
+  const opts = list => list.map(n => `<option value="${esc(idOf(n))}">${esc(n)}</option>`).join('');
+  sel.innerHTML = `${opts(CORP_TOP)}${opts(CORP_MORE)}<option value="0">Other / not listed</option>`;
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : NEKO;
+}
+
+function structKind(st) {
+    const id = Number(st.structure_definition_id ?? st.definition_id ?? st.structure_definition_id_id ?? st.definition_id_id ?? NaN);
+    const k = String(st.structure_key ?? st.key ?? st.structure_definition_key ?? st.definition_key ?? st.structure_definition_name ?? st.definition_name ?? st.name ?? '').toLowerCase();
+    if (id === 1 || /outpost/.test(k)) return 'out';
+    if (id === 14 || /crystal_power|crystal of power/.test(k)) return 'cry';
+    if (id === 16 || /gate_power|gate of power/.test(k)) return 'gate';
+    return null;
+}
+function structMap(scan) {
+  const C = {};
+  const kind = st => {
+    const id = Number(st.structure_definition_id ?? st.definition_id ?? st.structure_definition_id_id ?? st.definition_id_id ?? NaN);
+    const k = String(st.structure_key ?? st.key ?? st.structure_definition_key ?? st.definition_key ?? st.structure_definition_name ?? st.definition_name ?? st.name ?? '').toLowerCase();
+    if (id === 1 || /outpost/.test(k)) return 'out';
+    if (id === 14 || /crystal_power|crystal of power/.test(k)) return 'cry';
+    if (id === 16 || /gate_power|gate of power/.test(k)) return 'gate';
+    return null;
+  };
+  const add = (st, corp, name) => {
+    const t = kind(st || {});
+    if (!t || corp == null) return;
+    if (st.is_enabled === false || (st.level != null && Number(st.level) <= 0)) return;
+    const c = C[corp] || (C[corp] = {name: null, m: {}, gate: false});
+    if (name && !c.name) c.name = String(name);
+    if (t === 'gate') { c.gate = true; return; }
+    const r = String(st.region_id ?? '');
+    if (!r) return;
+    const e = c.m[r] || (c.m[r] = {lvl: null, cry: 0});
+    if (t === 'out') e.lvl = Math.max(e.lvl || 0, Number(st.level ?? 1) || 1); else e.cry = 1; /* only one Crystal counts per region */
+  };
+  const mine = scan.my_corp_id != null ? String(scan.my_corp_id) : NEKO;
+  for (const st of (Array.isArray(scan.corp_structures) ? scan.corp_structures : [])) if (st) add(st, String(st.corporation_id ?? st.corp_id ?? mine), null);
+  for (const st of (Array.isArray(scan.region_structures) ? scan.region_structures : [])) { if (!st) continue; const id = st.corporation_id ?? st.corp_id ?? st.owner_corporation_id ?? st.owner_corp_id; if (id != null) add(st, String(id), st.corporation_name ?? st.corp_name ?? st.owner_corporation_name); }
+  return C;
+}
+
+function save() {
+  try { const o = {}; for (const id of IDS) o[id] = val($(id)); o.army = army; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+}
+function load() {
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (o) {
+      for (const id of IDS) if (o[id] != null && $(id)) setv($(id), o[id]);
+      if (o.corp == null && (o.neko === false || o.neko === 'false')) $('corp').value = '0';
+      if (o.gate == null && o.gates != null) $('gate').checked = +o.gates > 0;
+      if (!$('corp').value) $('corp').value = NEKO;
+      if (o.army && TABS.some(t => t.c === o.army)) army = o.army;
+    }
+    const s = owner ? JSON.parse(localStorage.getItem(OLD + '.scan') || 'null') : null;
+    if (s && s.regions && newer(s, data)) data = s;
+  } catch (e) {}
+}
+function seen() { try { return !!localStorage.getItem(KEY) || !!localStorage.getItem(KEY + '.seen'); } catch (e) { return true; } }
+
+function newer(a, b) { return !b || !b.scanned_at || (a.scanned_at && a.scanned_at > b.scanned_at); }
+
+function trim(r, id) {
+  return {id: String(r.region_id ?? id), name: r.name || ('Region ' + id), active: r.active !== false,
+    hp: r.hp, landed_hp: r.landed_hp, salvage: r.salvage, chromium_pct: r.chromium_pct || 0, withdraw_at: r.withdraw_at,
+    effects: r.effects || [], effect_mods: r.effect_mods || {}, rules: r.rules || {},
+    me: r.me ? {damage: r.me.damage || 0, share: r.me.share || 0, chromium_pct: r.me.chromium_pct || 0} : null,
+    units: (r.units || []).map(u => ({key: u.key, name: u.name, hp: u.hp, count: u.count, unit_hp: u.unit_hp, matrix: u.matrix || {}}))};
+}
+
+function parseText(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const secret = /"name"\s*:\s*"authorization"/i.test(text) || /Bearer\s+eyJ/.test(text) || /eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/.test(text);
+  const d = JSON.parse(text);
+  let regs = {}, at = null, harNoBody = false;
+  if (d && d.log && Array.isArray(d.log.entries)) {
+    let seen = 0;
+    for (const e of d.log.entries) {
+      const u = ((e.request && e.request.url) || '').split('?')[0];
+      const m = u.match(/\/cladith\/region\/(\d+)$/);
+      if (!m) continue;
+      seen++;
+      const c = (e.response && e.response.content) || {};
+      if (!c.text) continue;
+      let r;
+      try { r = JSON.parse(c.encoding === 'base64' ? atob(c.text) : c.text); } catch (err) { continue; }
+      const t = e.startedDateTime || '';
+      if (!regs[m[1]] || t > regs[m[1]]._t) { r._t = t; regs[m[1]] = r; }
+      if (!at || t > at) at = t;
+    }
+    harNoBody = seen > 0 && !Object.keys(regs).length;
+  } else if (d && d.regions && !Array.isArray(d.regions)) {
+    regs = d.regions; at = d.scanned_at || null;
+  } else if (d && d.units) {
+    regs = {[d.region_id]: d};
+  } else if (d && typeof d === 'object') {
+    regs = d;
+  }
+  const out = {};
+  for (const id in regs) {
+    const r = regs[id];
+    if (!r || !Array.isArray(r.units) || !r.landed_hp) continue;
+    const t = trim(r, id);
+    if (t.active) out[t.id] = t;
+  }
+  const keep = /^(id|region_id|structure_definition_id|definition_id|structure_definition_id_id|definition_id_id|key|structure_key|structure_definition_key|definition_key|structure_definition_name|definition_name|name|level|corporation_id|is_enabled)$/;
+  const rkeep = /^(id|region_id|structure_definition_id|definition_id|structure_key|key|corporation_id|corporation_name|corp_id|corp_name|owner_corporation_id|owner_corporation_name|owner_corp_id|level|is_enabled)$/;
+  const flat = (list, re) => list.filter(x => x && typeof x === 'object').map(x => { const o = {}; for (const k in x) if (re.test(k) && (x[k] === null || typeof x[k] !== 'object')) o[k] = x[k]; return o; });
+  const rs = Array.isArray(d && d.region_structures) ? flat(d.region_structures, rkeep) : undefined;
+  const myc = d && typeof d.my_corp_id === 'number' ? d.my_corp_id : undefined;
+  const cs = Array.isArray(d && d.corp_structures) ? d.corp_structures.map(s => { const o = {}; for (const k in s) if (keep.test(k) && (s[k] === null || typeof s[k] !== 'object')) o[k] = s[k]; return o; }) : undefined;
+  /* the page can be public: keep only enabled Outposts/Crystals in landing regions, plus Gates */
+  const slim = l => l && l.filter(x => { const k = structKind(x); return k && x.is_enabled !== false && (k === 'gate' || out[String(x.region_id)]); });
+  return {scan: {scanned_at: at, regions: out, corp_structures: slim(cs), region_structures: slim(rs), my_corp_id: myc}, secret, harNoBody};
+}
+
+function showMsg(html) { const m = $('msg'); m.innerHTML = html; m.classList.toggle('on', !!html); }
+
+function handleFile(file) {
+  if (!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    let res;
+    try { res = parseText(String(rd.result)); }
+    catch (e) { showMsg('That file isn\'t a scan or a .har I can read.'); return; }
+    let warn = '';
+    if (res.secret) warn += '<b>This file has a login token in it.</b> Delete it and don\'t share it. If you shared it anywhere, tell the dev so they can cut the token off. ';
+    if (res.harNoBody) { showMsg(warn + 'This .har has no response bodies. Tick <i>Disable cache</i>, refresh, and use the Export HAR (sanitized) download arrow instead of Copy.'); return; }
+    const n = Object.keys(res.scan.regions).length;
+    if (!n) { showMsg(warn + 'No live Cladith landings in that file.'); return; }
+    if (!res.scan.scanned_at) res.scan.scanned_at = new Date(file.lastModified || Date.now()).toISOString();
+    setData(res.scan);
+    try { localStorage.setItem(OLD + '.scan', JSON.stringify(data)); } catch (e) {}
+    showMsg(warn);
+    render();
+    share(data);
+  };
+  rd.readAsText(file);
+}
+
+function numbers(n, cap, R) {
+  const lo = R.inf_bonus_min || 1e4, hi = R.inf_bonus_max || 1e7, mx = R.inf_bonus_cap || 4;
+  const v = Math.max(1, 1 + (mx - 1) * Math.log(Math.max(n, 1) / lo) / Math.log(hi / lo));
+  return Math.min(v, cap || mx);
+}
+
+function boost(d, S, ov) {
+  const R = d.rules, jam = d.effect_mods.jam ?? 1;
+  return {med: ov && ov.med ? ov.med : S.med ? 1 + (R.medicine_bonus ?? 0.25) : 1,
+    mun: ov && ov.mun ? ov.mun : S.mun ? 1 + (R.munitions_bonus ?? 1) * jam : 1, jam};
+}
+
+function attack(d, u, o, S, ov) {
+  const b = boost(d, S, ov), um = (d.effect_mods.unit || {})[u.c] ?? 1;
+  return (u.base + (S.train[u.c] || 0) * u.tr) * (1 + (S.flat + 5 * o.lvl + 35 * o.cry) / 100) * (1 + S.gmp / 100) * S.morale * (1 + S.black / 100)
+    * b.med * b.mun * um;
+}
+
+function fight(d, u, n, comp, mx, a0, med) {
+  const R = d.rules, em = d.effect_mods, fm = R.fight_minutes || 5;
+  const tough = (1 + (med === false ? 0 : (R.medicine_health ?? 0.2))) * ((em.absorb || {})[u.c] ?? 1);
+  const loss = n / (fm * tough), taken = em.taken ?? 1;
+  const cap = em.inf_cap || 0;
+  const c = Object.assign({}, comp), H0 = sum(c);
+  let alive = n, m = 0;
+  while (sum(c) >= 1000 && alive > 1e-9 && m < 30) {
+    const H = sum(c), frac = Math.min(1, alive / loss);
+    const raw = n / fm * frac * a0 * (u.c === '80' ? numbers(alive, cap, R) : 1) * taken;
+    const dm = {}; let s = 0;
+    for (const t in c) { dm[t] = raw * c[t] / H * mx[t]; s += dm[t]; }
+    const part = s > 0 ? Math.min(1, H / s) : 0;
+    alive = Math.max(0, alive - loss * part);
+    for (const t in c) c[t] = Math.max(0, c[t] - dm[t] * part);
+    m++;
+    if (part === 0) break;
+  }
+  return {c, lost: n - alive, dmg: H0 - sum(c)};
+}
+
+function pool(d) { return d.salvage * (1 + d.chromium_pct / 100); }
+
+function score(d, u, S) {
+  const comp = {}, mx = {};
+  for (const x of d.units) if (x.hp > 0) { comp[x.key] = x.hp; mx[x.key] = x.matrix[u.c] ?? 1; }
+  if (!Object.keys(comp).length) return null;
+  const o = regionBonus(d.id, S);
+  const a0 = attack(d, u, o, S);
+  const bonus = S.bonus;
+  const P = pool(d) * (1 + bonus / 100) / d.landed_hp;
+  const nmax = Math.max(1, Math.floor(S.cap / u.size));
+  const K = costCr(u, S);
+  const per = f => f.lost > 0 ? f.dmg * P / (f.lost * u.size) - K : 0;
+  const F = (n, c) => fight(d, u, n, c, mx, a0, S.med);
+  const tries = [];
+  const steps = Math.min(60, nmax);
+  for (let i = 1; i <= steps; i++) {
+    const n = Math.max(1, Math.round(nmax * i / steps));
+    const f = F(n, comp);
+    tries.push({pd: per(f), n, dmg: f.dmg, kill: sum(f.c) < 1000});
+  }
+  let top = Math.max(...tries.map(t => t.pd));
+  /* a full stack is the advice unless a smaller send pays over 5% more per deployment */
+  const full = tries[tries.length - 1];
+  let fullOK = full.pd >= top * 0.95;
+  let best = fullOK ? full : tries.filter(t => t.pd >= top * 0.95).pop();
+  /* if one send kills it, score the kill: a smaller send only skims the best part and leaves the
+     weak tail (finishing it yourself later averages the same), and survivors come home */
+  if (full.kill) {
+    const k = tries.find(t => t.kill);
+    best = k.n * u.size <= S.cap * 0.9 ? k : full;
+    fullOK = best === full;
+    top = Math.max(...tries.filter(t => t.kill).map(t => t.pd));
+  }
+  let c = Object.assign({}, comp), sends = 0;
+  while (sum(c) >= 1000 && sends < 12) { c = F(nmax, c).c; sends++; }
+  const killable = sum(c) < 1000;
+  let stopAt = null, rest = null;
+  c = Object.assign({}, comp);
+  const step = Math.max(1, Math.round(nmax / 8));
+  for (let k = 0; k < 120 && sum(c) >= 1000; k++) {
+    if (per(F(nmax, c)) < S.stop) { stopAt = sum(c); rest = Object.assign({}, c); break; }
+    c = F(step, c).c;
+  }
+  const hp = sum(comp);
+  if (stopAt !== null && stopAt < hp * 0.15) stopAt = null;
+  const tail = d.units.filter(x => x.hp > 0 && (x.matrix[u.c] ?? 1) < 1).map(x => x.name || x.key);
+  let bl = 0; for (const t in comp) bl += comp[t] * mx[t];
+  const atk = a0 * bl / hp * (u.c === '80' ? numbers(nmax, d.effect_mods.inf_cap || 0, d.rules) : 1);
+  return {d, u, atk, pd: top, gross: top + K, K, n: best.n, dep: best.n * u.size, kill1: best.kill, fullOK, fullPd: full.pd, sends: killable ? sends : null,
+    stopAt, rest, below: stopAt !== null && stopAt >= hp * 0.999, hp, pool: pool(d), P, tail, bonus};
+}
+
+function label(d) { return 'R' + d.id + (/^Region \d+$/.test(d.name) ? '' : ' (' + d.name + ')'); }
+
+function plan(s, u, folded) {
+  if (s.below && !folded) return {cls: 'stop', txt: 'below your cutoff', pub: 'skip for now'};
+  if (s.kill1) return {cls: 'go', txt: 'one send kills it', pub: 'finish it'};
+  if (s.stopAt !== null && !s.below) { const at = s.stopAt >= 1e7 ? Math.round(s.stopAt / 1e6) + 'M' : fmtM(s.stopAt); return {cls: 'stop', txt: 'one send, stop at ' + at, pub: 'stop around ' + at + ' (don\'t finish)'}; }
+  if (s.sends) return {cls: 'go', txt: 'finish it (' + s.sends + ' full send' + (s.sends > 1 ? 's' : '') + ')', pub: 'finish it'};
+  return {cls: 'go', txt: 'keep hitting', pub: 'keep hitting'};
+}
+
+function fmtAtk(v) { return v >= 1000 ? Math.round(v).toLocaleString() : v.toFixed(v >= 100 ? 1 : 2); }
+
+const dkey = d => d.id + ':' + Math.round(d.landed_hp || 0);
+let dead = {};
+try { dead = JSON.parse(localStorage.getItem(KEY + '.dead') || '{}') || {}; } catch (e) {}
+function saveDead() { try { localStorage.setItem(KEY + '.dead', JSON.stringify(dead)); } catch (e) {} }
+
+function row(s, i, S, now, chipOn) {
+  const d = s.d, u = s.u, p = plan(s, u, true);
+  const hrs = d.withdraw_at ? (d.withdraw_at - now) / 3.6e6 : null;
+  const left = hrs === null ? '' : 'leaves in ' + (hrs < 1 ? Math.max(0, Math.round(hrs * 60)) + 'm' : Math.round(hrs) + 'h');
+  const hp = fmtM(s.hp) + (s.hp < d.landed_hp * 0.98 ? ' of ' + fmtM(d.landed_hp) : '') + ' HP';
+  const rb = regionBonus(d.id, S);
+  const soon = hrs !== null && hrs < 8;
+  const meta = [esc(hp), left ? (soon ? `<span class="soon" title="Leaves soon. If it's still alive then, it pays half.">⏳ ${esc(left)}</span>` : esc(left)) : '', rb.real ? esc(rb.src === 'default' ? 'Crystal' : 'Outpost ' + rb.lvl + (rb.cry ? ' + Crystal' : '')) : ''].filter(Boolean).join(' · ');
+  const fields = d.effects.length ? 'Fields: ' + d.effects.map(fname).join(', ') : 'No fields';
+  const units = u.c === '80' ? '' : ' (' + s.n.toLocaleString() + ' ' + u.n + ')';
+  const stake = owner && d.me && d.me.damage > 0
+    ? `<span class="me">You: ${fmtM(d.me.damage)} dealt (${Math.round(d.me.share * 100)}%), ${fmtM(d.me.damage / d.landed_hp * s.pool * (1 + S.bonus / 100))} Chromium if it dies</span>` : '';
+  const link = `https://chromedome.mclama.com/world/${encodeURIComponent(d.id)}/details?incursion=${encodeURIComponent(d.id)}`;
+  const chip = chipOn ? `<span class="unit u${u.c}">${esc(u.n)}</span>` : '';
+  return `<li class="row${s.pd < S.stop ? ' low' : ''}"><span class="rk">${i + 1}</span>
+    <div class="who"><a href="${link}" target="_blank" rel="noopener" title="${esc(fields)}">${esc(label(d))}</a><span class="meta">${meta}</span></div>
+    <div class="sc"><span class="val">${Math.round(s.pd)}</span>${chip}</div>
+    <div class="plan"><span class="${p.cls}">${esc(cap1(p.txt))}${s.stopAt !== null && !s.below && !s.kill1 ? whyStop(s, S) : ''}</span><span class="meta">${s.fullOK ? 'Send a full stack' : s.kill1 ? `Kills it with about ${Math.round(s.dep).toLocaleString()} deployment${esc(units)} or more` : `Pays best in smaller sends (about ${Math.round(s.dep).toLocaleString()} deployment${esc(units.replace(/^ \((.*)\)$/, ', $1'))}). A full stack pays about ${Math.round(s.fullPd)}${whySmall(s)}`} · <button type="button" class="deadb" data-dead="${esc(dkey(d))}" title="Hides it on this computer only">Mark dead</button></span>${stake}</div></li>`;
+}
+
+/* hover for "stop at": what's left at that point and which of your armies handles it */
+function whyStop(s, S) {
+  const d = s.d, u = s.u, r = s.rest;
+  if (!r || !sum(r)) return '';
+  let all0 = 0; for (const x of d.units) if (x.hp > 0) all0 += x.hp;
+  const tot = sum(r), un = uname1(u), at = s.stopAt >= 1e7 ? Math.round(s.stopAt / 1e6) + 'M' : fmtM(s.stopAt);
+  const mix = Object.entries(r).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => {
+    const x = d.units.find(y => y.key === k) || {}, m = (x.matrix || {})[u.c] ?? 1;
+    const now = Math.round(v / tot * 100), was = all0 ? Math.round((x.hp || 0) / all0 * 100) : now;
+    return `<b>${esc(x.name || k)}</b> ${now}%${now - was >= 5 ? ' (up from ' + was + '%)' : ''}, ${esc(un)} ×${+m.toFixed(2)}`;
+  });
+  const list = '<ul>' + mix.map(t => '<li>' + t + '</li>').join('') + '</ul>';
+  const d2 = Object.assign({}, d, {units: d.units.map(x => Object.assign({}, x, {hp: r[x.key] || 0}))});
+  const alts = UNITS.filter(v => v.c !== u.c && $('own' + v.c).checked).map(v => score(d2, v, S)).filter(x => x && x.pd > 0).sort((a, b) => b.pd - a.pd);
+  const a = alts[0];
+  const next = !a ? `None of your other armies can fight what's left.`
+    : a.pd >= S.stop ? `On what's left, <b>${esc(a.u.n)}</b> would pay about <b>${Math.round(a.pd)}</b> per deployment, so the rest is better work for ${esc(a.u.n)}.`
+    : `Your best other army there, ${esc(a.u.n)}, would pay about ${Math.round(a.pd)}, also under your cutoff, so the rest isn't worth your deployment.`;
+  return `<span class="tip"><button type="button" aria-label="Why stop here">?</button><span><b>Why stop at ${at}?</b> By then what's left is mostly:${list}Another full ${esc(un)} send from there would pay under your cutoff of ${S.stop} per deployment.<br><br>${next}</span></span>`;
+}
+
+/* hover for "smaller sends": bigger sends use up the best targets */
+function whySmall(s) {
+  const d = s.d, u = s.u, un = uname1(u);
+  const live = d.units.filter(x => x.hp > 0);
+  if (live.length < 2) return '';
+  const m = x => (x.matrix || {})[u.c] ?? 1;
+  const hi = live.slice().sort((a, b) => m(b) - m(a))[0];
+  const lo = live.filter(x => x !== hi).sort((a, b) => b.hp - a.hp)[0];
+  const bonus = u.c === '80' ? 'Bigger Infantry stacks hit harder, but here this outweighs it. ' : '';
+  return `<span class="tip"><button type="button" aria-label="Why smaller sends">?</button><span><b>Why smaller sends?</b> Units don't pick targets. Each minute, their damage is split across the Cladith types by each type's share of the health, then multiplied by your matchup against it.<br><br>So types you hit hard (<b>${esc(hi.name || hi.key)}</b> ×${+m(hi).toFixed(2)}) shrink fastest. In a bigger send, more of the damage ends up on types you hit weakly (<b>${esc(lo.name || lo.key)}</b> ×${+m(lo).toFixed(2)}), so each extra deployment point pays less. ${bonus}<br><br>The score uses the better size. A full stack still works, at about ${Math.round(s.fullPd)} per deployment.</span></span>`;
+}
+
+function cutCount() {
+  const v = parseFloat($('stop').value) || 0, n = (last.rows || []).filter(s => s.pd >= v).length;
+  $('stopv').textContent = v;
+  $('stopn').textContent = `${n} Cladith landing${n === 1 ? '' : 's'} above this cutoff`;
+}
+
+function render() {
+  const S = settings();
+  const all = army === 'all', tab = TABS.find(x => x.c === army) || TABS[0];
+  $('tabs').innerHTML = TABS.map(x => `<button type="button" data-c="${x.c}" aria-pressed="${x.c === tab.c}">${x.c === 'all' ? '' : `<span class="dot u${x.c}"></span>`}${x.n}</button>`).join('');
+  const now = Date.now();
+  const live = Object.values(data.regions || {}).filter(d => !d.withdraw_at || d.withdraw_at > now);
+  const liveKeys = new Set(live.map(dkey));
+  let pruned = false;
+  for (const k in dead) if (!liveKeys.has(k)) { delete dead[k]; pruned = true; }
+  if (pruned) saveDead();
+  const regs = live.filter(d => !dead[dkey(d)]), gone = live.filter(d => dead[dkey(d)]);
+  $('deadf').hidden = !gone.length;
+  $('deadsum').textContent = `Marked dead by you (${gone.length})`;
+  $('deadlist').innerHTML = gone.map(d => `<li><span>${esc(label(d))}</span><button type="button" class="deadb" data-undead="${esc(dkey(d))}">Bring back</button></li>`).join('');
+  const at = data.scanned_at ? new Date(data.scanned_at) : null;
+  let age = '';
+  if (at) { const mins = Math.max(0, Math.round((now - at.getTime()) / 60000)); age = mins < 60 ? mins + ' min ago' : mins < 2880 ? Math.round(mins / 60) + 'h ago' : Math.round(mins / 1440) + ' days ago'; }
+  $('src').textContent = live.length + ' live landings' + (at ? ' · scanned ' + at.toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' (' + age + ')' : '');
+  let rows = [];
+  if (all) {
+    for (const d of regs) {
+      const sc = UNITS.filter(u => $('own' + u.c).checked).map(u => score(d, u, S)).filter(s => s && s.pd > 0).sort((a, b) => b.pd - a.pd);
+      if (!sc.length) continue;
+      rows.push(sc[0]);
+    }
+  } else {
+    const u = UNITS.find(x => x.c === army);
+    rows = regs.map(d => score(d, u, S)).filter(s => s && s.pd > 0);
+  }
+  rows.sort((a, b) => b.pd - a.pd);
+  const good = rows.filter(s => s.pd >= S.stop), bad = rows.filter(s => s.pd < S.stop);
+  const top1 = rows.length ? rows[0].pd : 0;
+  $('stop').max = Math.max(5, Math.ceil(top1 / 5) * 5, S.stop);
+  const r0 = rows[0];
+  if (!rows.length) $('lead').innerHTML = 'No landings to score.';
+  else if (all) {
+    const cnt = {}; for (const s of good) cnt[s.u.n] = (cnt[s.u.n] || 0) + 1;
+    const mixL = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
+    const g = good.length, rest = mixL.slice(1).map(([n, k]) => `${n} on ${k}`);
+    const mix = !mixL.length ? '' : mixL.length === 1
+      ? `${mixL[0][0]} is the best unit type on all ${g} Cladith landing${g > 1 ? 's' : ''} above your cutoff.`
+      : `${mixL[0][0]} is the best unit type on ${mixL[0][1]} of the ${g} Cladith landings above your cutoff, ` + (rest.length > 1 ? rest.slice(0, -1).join(', ') + ' and ' + rest[rest.length - 1] : 'and ' + rest[0]) + '.';
+    $('lead').innerHTML = `<b>${esc(label(r0.d))}</b> pays the most: about ${Math.round(r0.pd)} Chromium per deployment with ${esc(r0.u.n)}.` + (g ? ' ' + esc(mix) : ` Nothing beats your cutoff of ${S.stop} right now.`);
+  } else {
+    $('lead').innerHTML = good.length
+      ? `<b>${esc(label(r0.d))}</b> pays the most for ${esc(tab.n)}: about ${Math.round(r0.pd)} Chromium per deployment. ${good.length} landing${good.length > 1 ? 's' : ''} beat your cutoff of ${S.stop}.`
+      : `Nothing beats your cutoff of ${S.stop} for ${esc(tab.n)} right now. The best is <b>${esc(label(r0.d))}</b> at about ${Math.round(r0.pd)}.`;
+  }
+  last = {rows, S, r0};
+  renderCheck();
+  $('hcol').textContent = (S.net ? 'Net Chromium per deployment' : 'Chromium per deployment') + (all ? ' · best unit type' : '');
+  $('list').innerHTML = good.map((s, i) => row(s, i, S, now, all)).join('');
+  $('list2').innerHTML = bad.map((s, i) => row(s, good.length + i, S, now, all)).join('');
+  cutCount();
+  $('under').hidden = !bad.length;
+  $('undersum').textContent = `${bad.length} more under your cutoff of ${S.stop}`;
+  document.body.classList.toggle('nonk', S.corp !== NEKO);
+  const kn = known(S.corp), ks = Object.keys(kn).sort((a, b) => a - b);
+  $('known').hidden = !ks.length;
+  $('knownsum').textContent = `See known data (${ks.length} region${ks.length === 1 ? '' : 's'})`;
+  $('knownlist').innerHTML = ks.map(r => `<li>R${esc(r)}: ${kn[r].lvl != null ? 'Outpost ' + kn[r].lvl + (kn[r].cry ? ' + Crystal of Power' : '') : 'Crystal of Power (Outpost unknown)'}</li>`).join('');
+  const ninf = Math.floor(S.cap / 0.05);
+  $('numyou').textContent = `Yours: ${Number(S.cap).toLocaleString()} deployment = ${ninf.toLocaleString()} Infantry = ×${numbers(ninf, 0, {}).toFixed(2)}.`;
+  const custom = CFG.some(id => val($(id)) !== DEF[id]);
+  const bst = S.med && S.mun ? 'max boosters' : S.med ? 'Medicine only' : S.mun ? 'Munitions only' : 'no boosters';
+  $('sumline').textContent = (custom ? 'Yours: ' : 'Defaults: ') + '+' + Math.round(S.bonus) + '% Chromium · morale ' + S.morale + ' · ' + Number(S.cap).toLocaleString() + ' per send' + (S.med && S.mun ? '' : ' · ' + bst) + (S.net ? ' · unit cost subtracted' : '');
+  const top = Math.max(1, Math.min(40, parseInt($('top').value) || 12));
+  const head = '**' + ($('title').value || 'Cladith scouting report') + '** (by efficiency)\n'
+    + 'Assumes: ' + (all ? 'best army for each landing' : 'full ' + (tab.c === '80' ? 'Infantry stacks' : tab.n + ' sends')) + ', ' + bst + ', fields included, survivors refunded' + (S.net ? ', lost units\' cost subtracted' : '') + '.\n';
+  $('out').value = head + good.filter(s => !s.below).slice(0, top).map((s, i) => `${i + 1}. ${label(s.d)}: ${all ? s.u.n + ', ' : ''}${plan(s, s.u).pub}`).join('\n');
+  save();
+}
+
+/* ---------- check your numbers ---------- */
+const uname1 = u => u.c === '80' ? 'Infantry' : u.n.replace(/s$/, '');
+const x2 = v => '×' + v.toFixed(2);
+const fmtFinal = v => v >= 1000 ? Math.round(v).toLocaleString() : v.toFixed(2);
+const pc = v => '+' + v.toFixed(1) + '%';
+function breakdown(d, u, S, ov) {
+  const o = regionBonus(d.id, S), em = d.effect_mods, b = boost(d, S, ov);
+  const um = (em.unit || {})[u.c] ?? 1;
+  const tl = S.train[u.c] || 0, base = u.base + tl * u.tr;
+  const pct = S.flat + 5 * o.lvl + 35 * o.cry;
+  let hp = 0, w = 0;
+  for (const x of d.units) if (x.hp > 0) { hp += x.hp; w += x.hp * (x.matrix[u.c] ?? 1); }
+  const bl = hp ? w / hp : 1;
+  const nmax = Math.max(1, Math.floor(S.cap / u.size));
+  const num = u.c === '80' ? numbers(nmax, em.inf_cap || 0, d.rules) : 1;
+  const fld = d.effects.find(e => FIELD_UNIT[e] === u.c);
+  const L = [], add = (cls, a, v, sub) => L.push([cls, a, v, sub || '']);
+  add('kg', 'Raw Base', fmtFinal(base), tl ? 'with training level ' + tl : '');
+  add('kg', '% Bonuses', pc(pct));
+  add('ks', 'Outpost', pc(5 * o.lvl), o.src === 'default' ? 'default level ' + o.lvl : 'level ' + o.lvl + (o.src === 'you' ? ' (yours, from Advanced)' : ''));
+  if (o.cry) add('ks', 'Crystal of Power', pc(35 * o.cry));
+  if (S.gates) add('ks', 'Gate of Power', pc(10));
+  if (S.bcb) add('ks', 'Building: Battle Center Branch', pc(S.bcb));
+  if (S.gmp) add('kg', 'Global Military Power', x2(1 + S.gmp / 100));
+  add('kg', 'Morale', x2(S.morale));
+  if (S.black) { add('kg', 'Situational', x2(1 + S.black / 100)); add('ks', 'Beacon: Black Core', pc(S.black)); }
+  add('kg', 'Boosters', x2(b.med * b.mun));
+  add('ks', 'Medicine', b.med > 1 ? x2(b.med) : 'off', ov && ov.med ? 'what you typed' : '');
+  add('ks', 'Munitions', b.mun > 1 ? x2(b.mun) : 'off', ov && ov.mun ? 'what you typed' : b.jam < 1 && b.mun > 1 ? 'cut by Signal Jamming' : '');
+  add('kg', 'Against this Cladith mix', x2(bl * num * um));
+  add('ks', 'Matchup vs the Cladith here', x2(bl), 'its mix at scan time');
+  if (u.c === '80') add('ks', 'Numbers (' + nmax.toLocaleString() + ' Infantry)', x2(num));
+  if (um !== 1) add('ks', (fld ? fname(fld) : 'Field'), x2(um));
+  const atk = base * (1 + pct / 100) * (1 + S.gmp / 100) * S.morale * (1 + S.black / 100) * b.med * b.mun * um * bl * num;
+  return {L, atk, o, b};
+}
+function renderCheck() {
+  const {rows, S, r0} = last;
+  $('check').hidden = !r0;
+  if (!r0) return;
+  const live = rows.map(s => s.d);
+  if (ck.r && !live.some(d => d.id === ck.r)) ck = {r: null, u: null, med: null, mun: null};
+  const d = live.find(x => x.id === (ck.r || r0.d.id)) || r0.d;
+  const u = UNITS.find(x => x.c === (ck.u || r0.u.c)) || r0.u;
+  $('ck_r').innerHTML = live.slice().sort((a, b) => a.id - b.id).map(x => `<option value="${esc(x.id)}"${x.id === d.id ? ' selected' : ''}>${esc(label(x))}</option>`).join('');
+  $('ck_u').innerHTML = UNITS.map(x => `<option value="${x.c}"${x.c === u.c ? ' selected' : ''}>${x.n}</option>`).join('');
+  const r = breakdown(d, u, S, ck);
+  const def = boost(d, S, null);
+  $('ck_tab').innerHTML = r.L.map(([cls, a, v, sub]) => `<tr class="${cls}"><td>${esc(a)}${sub ? '<small>' + esc(sub) + '</small>' : ''}</td><td>${esc(v)}</td></tr>`).join('')
+    + `<tr class="tot"><td>Final Atk (per ${esc(uname1(u))})</td><td>${fmtFinal(r.atk)}</td></tr>`;
+  $('cksum').innerHTML = `<span><b>Check your numbers:</b> a full ${esc(u.n)} send on ${esc(label(d))} should show about <b>${fmtFinal(r.atk)}</b> Final Atk per ${esc(uname1(u))} in the game.<span class="cko"> Open to compare line by line.</span></span>`;
+  if (document.activeElement !== $('ck_out')) $('ck_out').value = r.o.lvl;
+  $('ck_cry').checked = r.o.cry > 0;
+  $('ck_med').placeholder = def.med > 1 ? def.med.toFixed(2) : '1.00';
+  $('ck_mun').placeholder = def.mun > 1 ? def.mun.toFixed(2) : '1.00';
+  if (!ck.med) $('ck_med').value = '';
+  if (!ck.mun) $('ck_mun').value = '';
+}
+function setOver(id, lvl, cry) {
+  const keep = $('over').value.split(/[,;\s]+/).filter(p => p && !new RegExp('^R?' + id + ':', 'i').test(p));
+  keep.push(id + ':' + lvl + (cry ? ':' + cry : ''));
+  $('over').value = keep.join(', ');
+  render();
+}
+$('ck_r').addEventListener('change', e => { ck = {r: e.target.value, u: ck.u, med: null, mun: null}; renderCheck(); });
+$('ck_u').addEventListener('change', e => { ck.u = e.target.value; renderCheck(); });
+for (const k of ['med', 'mun']) $('ck_' + k).addEventListener('input', e => { const v = parseFloat(e.target.value); ck[k] = v >= 1 ? v : null; renderCheck(); });
+const ckRegion = () => $('ck_r').value;
+$('ck_out').addEventListener('change', e => { const v = Math.max(0, Math.min(10, parseInt(e.target.value) || 0)); setOver(ckRegion(), v, $('ck_cry').checked ? 1 : 0); });
+$('ck_cry').addEventListener('change', e => { const v = Math.max(0, Math.min(10, parseInt($('ck_out').value) || 0)); setOver(ckRegion(), v, e.target.checked ? 1 : 0); });
+
+/* ---------- setup guide ---------- */
+const STEPS = [
+  {t: 'Make the numbers yours', p: 'Three quick questions about your corp, dome and army, then a check against the game. About a minute. Or skip and use example numbers from a Neko player.', next: 'Set up', skip: 'Skip, use the example'},
+  {t: 'Your corporation', p: 'Your corp decides Outposts, the Gate of Power and Chromium doctrines. Hover or tap a ? to see what each one does.', fs: 'fs_corp'},
+  {t: 'Your dome', p: 'Battle Center Branches are dome buildings; the rest are skills in your skill tree.', fs: 'fs_dome'},
+  {t: 'Your army', p: 'Morale is in your unit attack breakdown. Deployment is your max deployment capacity. Boosters are strongly recommended.', fs: 'fs_army'},
+  {t: 'Check against the game', p: '', next: 'Done', fs: 'check'}
+];
+const PH = {};
+for (const s of STEPS) if (s.fs) { const ph = document.createComment(s.fs); $(s.fs).before(ph); PH[s.fs] = ph; }
+let step = 0;
+function home() { for (const id in PH) PH[id].after($(id)); }
+function showStep() {
+  home();
+  const s = STEPS[step];
+  $('wdots').innerHTML = STEPS.slice(1).map((x, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('');
+  $('wtitle').textContent = s.t;
+  if (step === STEPS.length - 1) {
+    render();
+    $('wtext').textContent = 'Your numbers are saved in this browser, and you can change them any time in the Your numbers panel. Pick a landing you know and compare its attack with the game.';
+    $('wbody').innerHTML = '';
+    $('wbody').appendChild($('check'));
+    $('check').open = true;
+  } else {
+    $('wtext').textContent = s.p;
+    $('wbody').innerHTML = '';
+    if (s.fs) $('wbody').appendChild($(s.fs));
+  }
+  $('wback').hidden = step === 0;
+  $('wskip').textContent = s.skip || 'Skip the rest';
+  $('wskip').hidden = step === STEPS.length - 1;
+  $('wnext').textContent = s.next || 'Next';
+}
+function openWiz() { step = 0; showStep(); $('wiz').hidden = false; $('wnext').focus(); }
+function closeWiz() { home(); $('check').open = false; $('wiz').hidden = true; try { localStorage.setItem(KEY + '.seen', '1'); } catch (e) {} render(); }
+$('wnext').addEventListener('click', () => { if (step >= STEPS.length - 1) closeWiz(); else { step++; showStep(); } });
+$('wback').addEventListener('click', () => { if (step > 0) { step--; showStep(); } });
+$('wskip').addEventListener('click', closeWiz);
+$('wiz').addEventListener('keydown', e => { if (e.key === 'Escape') closeWiz(); });
+$('rerun').addEventListener('click', openWiz);
+
+/* ---------- tooltips: placed on screen so the side panel never cuts them off ---------- */
+function placeTip(t) {
+  const b = t.querySelector('button').getBoundingClientRect(), sp = t.querySelector('span');
+  const w = Math.min(300, innerWidth * 0.8);
+  sp.style.width = w + 'px';
+  sp.style.left = Math.max(8, Math.min(b.left + b.width / 2 - w / 2, innerWidth - w - 8)) + 'px';
+  sp.style.top = (b.bottom + 6) + 'px';
+  const h = sp.offsetHeight;
+  if (h && b.bottom + 6 + h > innerHeight - 8 && b.top - 6 - h > 8) sp.style.top = (b.top - 6 - h) + 'px';
+}
+for (const ev of ['mouseover', 'focusin']) document.addEventListener(ev, e => { const t = e.target.closest && e.target.closest('.tip'); if (t) placeTip(t); });
+addEventListener('scroll', () => { const a = document.activeElement; if (a && a.closest && a.closest('.tip')) a.blur(); }, true);
+
+/* ---------- events ---------- */
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (b) { army = b.dataset.c; render(); } });
+for (const id of IDS) $(id).addEventListener('change', render);
+$('stop').addEventListener('input', cutCount);
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-dead],[data-undead]');
+  if (!b) return;
+  if (b.dataset.dead) dead[b.dataset.dead] = Date.now(); else delete dead[b.dataset.undead];
+  saveDead(); render();
+});
+function setTheme(t) { document.documentElement.dataset.theme = t; $('theme').textContent = t === 'dark' ? 'Light mode' : 'Dark mode'; try { localStorage.setItem(KEY + '.theme', t); } catch (e) {} }
+{ let t = 'dark'; try { t = localStorage.getItem(KEY + '.theme') || 'dark'; } catch (e) {} setTheme(t); }
+$('theme').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+$('corp').addEventListener('change', () => { const c = ST[$('corp').value]; if (c && c.gate && !$('gate').checked) { $('gate').checked = true; render(); } });
+$('file').addEventListener('change', e => handleFile(e.target.files[0]));
+$('defaults').addEventListener('click', () => { $('resetq').hidden = false; $('resetyes').focus(); });
+$('resetno').addEventListener('click', () => { $('resetq').hidden = true; $('defaults').focus(); });
+$('resetyes').addEventListener('click', () => { for (const id of CFG) setv($(id), DEF[id]); $('resetq').hidden = true; render(); });
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('out').value); $('copied').textContent = 'Copied.'; }
+  catch (e) { $('out').select(); $('copied').textContent = 'Select all and copy by hand.'; }
+});
+let depth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); if (!owner) return; depth++; $('drop').classList.add('on'); });
+addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('drop').classList.remove('on'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); depth = 0; $('drop').classList.remove('on'); if (owner) handleFile(e.dataTransfer.files[0]); });
+
+function setOwner(v) { owner = v; $('mine').hidden = !owner; $('minelink').hidden = !owner; }
+function setData(scan) { if (!scan.corps && SAMPLE.corps) scan.corps = SAMPLE.corps; data = scan; ST = structMap(scan); fillCorps(); }
+
+async function share(scan) {
+  if (!db) { $('savest').textContent = self.claude ? 'Showing it to you only. Upload the file in our chat to update everyone.' : 'Shown on this computer only.'; return; }
+  $('savest').textContent = 'Saving…';
+  /* the saved copy is readable by every viewer: never include the scanner's own stakes */
+  const pub = JSON.parse(JSON.stringify(scan));
+  for (const r of Object.values(pub.regions || {})) if (r && r.me) r.me = {damage: 0, share: 0, chromium_pct: 0};
+  try { await db.doc('scan/latest').set({scan: pub, saved_at: Date.now()}); $('savest').textContent = 'Saved for you and anyone signed in to Claude. Upload it in our chat to update everyone else.'; }
+  catch (e) { $('savest').textContent = 'Showing it to you only (the save was refused). Upload the file in our chat instead.'; }
+}
+
+async function pollScan() {
+  try {
+    const r = await fetch('scan.json?t=' + Date.now(), {cache: 'no-store'});
+    if (!r.ok) return;
+    const s = await r.json();
+    if (s && s.regions && newer(s, data)) { setData(s); fromShared = true; render(); }
+  } catch (e) {}
+}
+
+async function boot() {
+  pollScan(); setInterval(pollScan, 300000);
+  if (!self.claude || !self.claude.use) return;
+  try {
+    const user = await self.claude.use('user');
+    setOwner(!!((await user?.isOwner()) ?? false));
+    if (owner) { load(); setData(data); render(); }
+  } catch (e) {}
+  try {
+    db = await self.claude.use('db');
+    if (!db) return;
+    db.doc('scan/latest').onSnapshot(snap => {
+      if (!snap.exists) return;
+      const v = snap.data();
+      if (v && v.scan && v.scan.regions && newer(v.scan, data)) { setData(JSON.parse(JSON.stringify(v.scan))); fromShared = true; render(); }
+    }, () => {});
+  } catch (e) {}
+}
+
+const first = !seen();
+setOwner(owner);
+load();
+setData(data);
+render();
+if (first) openWiz();
+boot();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
