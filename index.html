@@ -760,13 +760,14 @@ function solo(d, S, list) {
   if (SOLO.has(key)) return SOLO.get(key);
   if (SOLO.size > 400) SOLO.clear();
   const comp = liveComp(d), cut = Math.max(S.stop, 1), kits = {}, full = {};
-  let one = null, two = null, kill = null;
+  let kill = null; const B4 = {};
   /* value of a plan = Chromium minus what its deployment would earn at your cutoff */
   const take = q => {
     if (q.dep <= 0) return;
     q.pd = q.cr / q.dep; q.net = q.cr - cut * q.dep;
     if (q.dead && (!kill || q.pd > kill.pd)) kill = q;
-    if (q.b) { if (!two || q.net > two.net) two = q; } else if (!one || q.net > one.net) one = q;
+    const k = (q.b ? 'two' : 'one') + (q.dead ? 'K' : 'L');
+    if (!B4[k] || q.net > B4[k].net) B4[k] = q;
   };
   if (sum(comp) >= 1000) {
     for (const v of list) { kits[v.c] = armyKit(d, v, S); full[v.c] = soloRun(d, v, kits[v.c], kits[v.c].n, comp, 60, S.med); }
@@ -793,9 +794,16 @@ function solo(d, S, list) {
       }
     }
   }
-  /* a second army only when it adds 3%+ */
-  let best = one && one.net > 0 ? one : null;
-  if (two && two.net > 0 && (!best || two.net > best.net * 1.03)) best = two;
+  /* a second army only when it pays 10%+ more per deployment: it's extra hassle, and a full Infantry
+     finisher means waiting for your deployment to refill */
+  const top = (a, b) => !a ? b : !b ? a : b.net > a.net ? b : a;
+  let best = top(B4.oneK, B4.oneL);
+  if (best && best.net <= 0) best = null;
+  for (const [tw, same] of [[B4.twoK, B4.oneK], [B4.twoL, B4.oneL]]) {
+    if (!tw || tw.net <= 0 || (best && tw.net <= best.net)) continue;
+    /* compare with one army doing the same job (kill it, or take the good part) */
+    if (same ? tw.pd >= same.pd * 1.10 : !best || tw.net >= best.net * 1.10) best = tw;
+  }
   /* one army that kills it: show it as full stacks */
   if (best && !best.b && best.dead && best.a.c !== '80') { const r = full[best.a.c]; best = Object.assign({}, best, {cr: r.cr, dep: r.dep, pd: r.cr / r.dep}); }
   if (best) {
@@ -847,6 +855,7 @@ function planTip(s, S) {
     const live = d.units.filter(x => x.hp > 0), m = x => (x.matrix || {})[p.a.c] ?? 1;
     const hi = live.slice().sort((a, b) => m(b) - m(a))[0];
     parts.push(`<b>Why two armies?</b> ${esc(p.a.n)} hurts <b>${nm(hi)}</b> the most. Once most of those are gone, ${esc(p.b.n)} pays more on what's left, so it takes over. The ${esc(p.a.n)} part pays about ${Math.round(p.aCr / p.aDep)} per deployment and the ${esc(p.b.n)} part about ${Math.round(p.bCr / p.bDep)}, so about <b>${Math.round(p.pd)}</b> overall.`);
+    if (p.b.c === '80' && p.dead) parts.push(`The Infantry send needs a full stack of deployment ready (${Number(S.cap).toLocaleString()}), but only about ${(Math.round(p.bDep / 10) * 10).toLocaleString()} of it is lost: the rest comes home.`);
   }
   if (p.a.c !== '80' && (p.b || !p.dead)) parts.push(`Send size doesn't change what ${esc(p.a.n)} pays: one big send or a few small ones come out the same. (Infantry is different: bigger stacks pay more, thanks to the Numbers bonus.)`);
   if (!p.dead) parts.push(`<b>Why leave it?</b> After these sends, every army you own pays under your cutoff of ${S.stop} on what's left.` + (p.kill ? ` The best plan that kills it averages about ${Math.round(p.kill.pd)} per deployment.` : ''));
