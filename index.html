@@ -853,8 +853,10 @@ function whySmall(s, S, more) {
     if (s.stopAt !== null && !s.below) extra += `Stop at ${hpTxt(s.stopAt)}: below that, sends pay under your cutoff of ${S.stop}. `;
     if (extra) extra += '<br><br>';
   }
-  const fin = u.c === '80' ? 'If you finish it yourself, full stacks are best, thanks to the bigger Numbers bonus.' : 'If you finish it yourself, splitting doesn\'t help: the whole kill costs about the same either way.';
-  return `<span class="tip"><button type="button" aria-label="Why smaller sends">?</button><span><b>Why smaller sends?</b> Your damage is spread over the Cladith types by how much health each has left. ${esc(un)} hurts <b>${nm(hi)}</b> the most, so they lose health fastest, and more and more of what's left is <b>${nm(lo)}</b>, which ${esc(un)} hurts less. So each send does less than the one before, and a smaller send ends before the drop.<br><br>${extra}${fin} Smaller sends only come out ahead when other players, or another of your armies, finish it.</span></span>`;
+  const fin = `The ${Math.round(s.pd)} is only for that first smaller send: it takes the easy part and leaves the rest. ` + (s.finPd !== null && s.finPd !== undefined
+    ? `If you kill the whole landing with ${esc(u.n)}, it averages about <b>${Math.round(s.finPd)}</b> per deployment, ` + (u.c === '80' ? 'and full stacks do a bit better than small sends, thanks to the bigger Numbers bonus.' : 'whether you use small sends or full stacks.')
+    : `Each send after it pays less, so killing the whole landing with ${esc(u.n)} averages much lower.`);
+  return `<span class="tip"><button type="button" aria-label="Why smaller sends">?</button><span><b>Why smaller sends?</b> Your damage is spread over the Cladith types by how much health each has left. ${esc(un)} hurts <b>${nm(hi)}</b> the most, so they lose health fastest, and more and more of what's left is <b>${nm(lo)}</b>, which ${esc(un)} hurts less. So each send does less than the one before, and a smaller send ends before the drop.<br><br>${extra}${fin} So smaller sends are best when the rest goes to other players, or to a different army of yours that hits what's left harder.</span></span>`;
 }
 
 function cutCount() {
