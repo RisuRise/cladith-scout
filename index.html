@@ -807,7 +807,12 @@ function solo(d, S, list) {
   /* one army that kills it: show it as full stacks */
   if (best && !best.b && best.dead && best.a.c !== '80') { const r = full[best.a.c]; best = Object.assign({}, best, {cr: r.cr, dep: r.dep, pd: r.cr / r.dep}); }
   if (best) {
-    best.kill = kill; best.r = best.b ? null : full[best.a.c];
+    /* the best way to kill it, with the same 10% bar for a second army */
+    let K = B4.twoK && (!B4.oneK || B4.twoK.pd >= B4.oneK.pd * 1.10) ? B4.twoK : B4.oneK || null;
+    /* one army that kills it: full stacks */
+    if (K && !K.b) { const r = full[K.a.c]; K = Object.assign({}, K, {fullSends: r.sends, pd: r.cr / r.dep}); }
+    best.kill = K;
+    best.r = best.b ? null : full[best.a.c];
     best.alone = list.filter(v => full[v.c] && full[v.c].dead && full[v.c].dep > 0).map(v => ({u: v, pd: full[v.c].cr / full[v.c].dep})).sort((x, y) => y.pd - x.pd);
   }
   SOLO.set(key, best);
@@ -848,6 +853,11 @@ function soloTxt(s, S) {
   if (p.dead) return {cls: 'go', bold: `Send ${A}, then ${B}`, line: planTip(s, S)};
   return {cls: 'go', bold: `Send ${A}, then ${B}, then leave it`, line: leave + planTip(s, S)};
 }
+function planDesc(q, S) {
+  if (!q.b && q.fullSends) return stackTxt(q.fullSends, q.a);
+  const A = q.a.c === '80' ? stackTxt(q.aSends, q.a) : amtTxt(q.aDep, q.aN, q.a);
+  return q.b ? A + ', then ' + stackTxt(q.bSends, q.b) : A;
+}
 /* the "?" on plan rows */
 function planTip(s, S) {
   const p = s.plan, d = s.d, nm = x => esc(x.name || x.key), parts = [];
@@ -858,9 +868,10 @@ function planTip(s, S) {
     if (p.b.c === '80' && p.dead) parts.push(`The Infantry send needs a full stack of deployment ready (${Number(S.cap).toLocaleString()}), but only about ${(Math.round(p.bDep / 10) * 10).toLocaleString()} of it is lost: the rest comes home.`);
   }
   if (p.a.c !== '80' && (p.b || !p.dead)) parts.push(`Send size doesn't change what ${esc(p.a.n)} pays: one big send or a few small ones come out the same. (Infantry is different: bigger stacks pay more, thanks to the Numbers bonus.)`);
-  if (!p.dead) parts.push(`<b>Why leave it?</b> After these sends, every army you own pays under your cutoff of ${S.stop} on what's left.` + (p.kill ? ` The best plan that kills it averages about ${Math.round(p.kill.pd)} per deployment.` : ''));
+  const K = !p.dead && p.kill;
+  if (!p.dead) parts.push(`<b>Why leave it?</b> After these sends, every army you own pays under your cutoff of ${S.stop} on what's left.` + (K ? ` To kill it instead, the best plan is: send ${planDesc(K, S)}. That pays about <b>${Math.round(K.pd)}</b> per deployment.` : ''));
   /* only when the plan mixes armies or leaves the rest: the simple alternative that kills it */
-  const alone = p.b || !p.dead ? (p.alone || []).slice(0, 3) : [];
+  const alone = p.b || !p.dead ? (p.alone || []).filter(x => !(K && !K.b && x.u.c === K.a.c)).slice(0, 3) : [];
   if (alone.length) parts.push('Killing it with only one unit type pays about ' + alone.map(x => `${Math.round(x.pd)} with only ${esc(x.u.n)}`).join(', ') + '.');
   return parts.length ? `<span class="tip"><button type="button" aria-label="More about this">?</button><span>${parts.join('<br><br>')}</span></span>` : '';
 }
