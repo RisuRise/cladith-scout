@@ -725,7 +725,7 @@ try { dead = JSON.parse(localStorage.getItem(KEY + '.dead') || '{}') || {}; } ca
 function saveDead() { try { localStorage.setItem(KEY + '.dead', JSON.stringify(dead)); } catch (e) {} }
 
 function row(s, i, S, now, chipOn) {
-  const d = s.d, u = s.u, p = plan(s, u, true);
+  const d = s.d, u = s.u, p = plan(s, u, true), w = whatToDo(s, S);
   const hrs = d.withdraw_at ? (d.withdraw_at - now) / 3.6e6 : null;
   const left = hrs === null ? '' : 'leaves in ' + (hrs < 1 ? Math.max(0, Math.round(hrs * 60)) + 'm' : Math.round(hrs) + 'h');
   const hp = fmtM(s.hp) + (s.hp < d.landed_hp * 0.98 ? ' of ' + fmtM(d.landed_hp) : '') + ' HP';
@@ -741,7 +741,77 @@ function row(s, i, S, now, chipOn) {
   return `<li class="row${s.pd < S.stop ? ' low' : ''}"><span class="rk">${i + 1}</span>
     <div class="who"><a href="${link}" target="_blank" rel="noopener" title="${esc(fields)}">${esc(label(d))}</a><span class="meta">${meta}</span></div>
     <div class="sc"><span class="val">${Math.round(s.pd)}</span>${chip}${p.warn ? `<span class="warnb" title="Only a smaller send reaches this score. A full stack pays about ${Math.round(s.fullPd)}, under your cutoff.">⚠ small send only</span>` : ''}</div>
-    <div class="plan"><span class="${p.cls}">${esc(cap1(p.txt))}${s.stopAt !== null && !s.below && !s.kill1 && !p.skim ? whyStop(s, S) : ''}</span><span class="meta">${s.fullOK ? fullLine(s, S, p) : s.kill1 ? `Kills it with about ${Math.round(s.dep).toLocaleString()} deployment${esc(units)} or more${killMore(s)}` : (p.skim ? (s.below ? `A full stack pays only about ${Math.round(s.fullPd)}, under your cutoff of ${S.stop}.` : `Later sends pay less. A full stack pays about ${Math.round(s.fullPd)}.`) + whySmall(s, S, true) : `Pays most in a send of about ${Math.round(s.dep).toLocaleString()} deployment${esc(units.replace(/^ \((.*)\)$/, ', $1'))}. A full stack pays about ${Math.round(s.fullPd)}.${whySmall(s, S, false)}`)} · <button type="button" class="deadb" data-dead="${esc(dkey(d))}" title="Hides it on this computer only">Mark dead</button></span>${stake}</div></li>`;
+    <div class="plan"><span class="${w.cls}">${cap1(w.bold)}</span><span class="meta">${w.line} · <button type="button" class="deadb" data-dead="${esc(dkey(d))}" title="Hides it on this computer only">Mark dead</button></span>${stake}</div></li>`;
+}
+
+/* ---- "What to do": one instruction, then the next step, no hovering needed ---- */
+const liveComp = d => { const c = {}; for (const x of d.units) if (x.hp > 0) c[x.key] = x.hp; return c; };
+const withHp = (d, c) => Object.assign({}, d, {units: d.units.map(x => Object.assign({}, x, {hp: c[x.key] || 0}))});
+const ownedUnits = () => UNITS.filter(v => $('own' + v.c).checked);
+function sizeTxt(x) { return 'about ' + Math.round(x.dep).toLocaleString() + ' deployment' + (x.u.c === '80' ? '' : ' (' + x.n.toLocaleString() + ' ' + x.u.n + ')'); }
+/* best send of any owned army (optionally not army `skip`) on what's left */
+function bestOn(d, c, S, skip) {
+  if (sum(c) < 1000) return null;
+  const d2 = withHp(d, c); let b = null;
+  for (const v of ownedUnits()) { if (v.c === skip) continue; const x = score(d2, v, S); if (x && x.pd > 0 && (!b || x.pd > b.pd)) b = x; }
+  return b;
+}
+function thenTxt(B, u, S) {
+  if (!B || B.pd < S.stop) return `Then stop: the rest pays under your cutoff of ${S.stop}.`;
+  /* Infantry: a full stack keeps the biggest Numbers bonus, so it's the one to name */
+  const what = B.kill1 ? (B.fullOK || B.u.c === '80' ? 'a full stack kills it' : sizeTxt(B) + ' kills it') : (B.fullOK ? 'a full stack' : sizeTxt(B));
+  const pay = B.kill1 ? `, about ${Math.round(B.pd)} per deployment` : ` pays about ${Math.round(B.pd)}`;
+  return B.u.c === u.c ? `Next send: ${what}${pay}.` : `Then switch to <b>${esc(B.u.n)}</b>: ${what}${pay}.`;
+}
+function joinPays(L) {
+  const v = L.length <= 5 ? L : L.slice(0, 3).concat(['…', L[L.length - 1]]);
+  return v.length === 1 ? String(v[0]) : v.slice(0, -1).join(', ') + ', then ' + v[v.length - 1];
+}
+function whatToDo(s, S) {
+  const d = s.d, u = s.u;
+  if (s.kill1) return {cls: 'go', bold: 'One send kills it', line: `Kills it with ${sizeTxt(s)} or more${killMore(s)}`};
+  /* a smaller send pays more: do that, then the best next step on what it leaves */
+  if (!s.fullOK && s.after) {
+    const B = bestOn(d, s.after, S);
+    return {cls: s.below ? 'warn' : 'go', bold: (s.below ? '⚠ ' : '') + 'Send ' + sizeTxt(s) + (s.below ? ', not a full stack' : ''), line: thenTxt(B, u, S) + smallTip(s, S)};
+  }
+  /* full stacks: count them until it dies, pays under the cutoff, or another army pays more */
+  const me = armyKit(d, u, S), alts = ownedUnits().filter(v => v.c !== u.c).map(v => ({v, k: armyKit(d, v, S)}));
+  let c = liveComp(d), k = 0, why = null; const pays = [];
+  while (k < 12 && sum(c) >= 1000) {
+    const f = fight(d, u, me.n, c, me.mx, me.a0, S.med), pd = f.lost > 0 ? f.dmg * me.P / (f.lost * u.size) - me.K : 0;
+    const a = alts.map(x => sendPd(d, x.v, S, c, x.k)).sort((x, y) => y - x)[0];
+    if (a !== undefined && a > pd * 1.05 && a >= S.stop) { why = 'alt'; break; }
+    if (pd < S.stop) { why = 'cut'; break; }
+    pays.push(Math.round(pd)); c = f.c; k++;
+  }
+  const n = k === 1 ? 'a full stack' : k + ' full stacks', payTxt = k > 1 ? `They pay about ${joinPays(pays)}.` : k ? `It pays about ${pays[0]}.` : '';
+  if (sum(c) < 1000) {
+    const last = u.c === '80' && pays.length > 1 && pays[pays.length - 1] > pays[0] * 1.05 ? ' The last one pays more: it ends early, so your Numbers bonus stays high the whole fight.' : '';
+    return {cls: 'go', bold: `Finish it (${k} full send${k > 1 ? 's' : ''})`, line: `Send full stacks. ${payTxt.replace(/\.$/, '')} (that one kills it).${last}`};
+  }
+  if (why === 'alt') {
+    const B = bestOn(d, c, S, u.c);
+    return k ? {cls: 'go', bold: `Send ${n}`, line: `${payTxt} ${thenTxt(B, u, S)}`} : {cls: 'stop', bold: `${B ? B.u.n : 'Another army'} pays more here`, line: thenTxt(B, u, S).replace(/^Then switch to /, 'Use ')};
+  }
+  if (why === 'cut') return k ? {cls: 'go', bold: `Send ${n}, then stop`, line: `${payTxt} After that, the rest pays under your cutoff of ${S.stop}.`}
+    : {cls: 'stop', bold: 'Under your cutoff', line: `A full stack pays about ${Math.round(s.fullPd)}, under your cutoff of ${S.stop}.`};
+  return {cls: 'go', bold: 'Keep sending full stacks', line: `${payTxt.replace(/\.$/, '')}, and it still isn't dead after 12.`};
+}
+/* the "?" on smaller-send rows: details first, the why at the bottom */
+function smallTip(s, S) {
+  const d = s.d, u = s.u, un = uname1(u), nm = x => esc(x.name || x.key);
+  const live = d.units.filter(x => x.hp > 0);
+  if (live.length < 2) return '';
+  const m = x => (x.matrix || {})[u.c] ?? 1;
+  const hi = live.slice().sort((a, b) => m(b) - m(a))[0];
+  const lo = live.filter(x => x !== hi).sort((a, b) => b.hp - a.hp)[0];
+  const L = (s.ladder || []).map(v => Math.round(v));
+  const full = L.length > 1 ? `Full ${esc(un)} stacks would pay about ${joinPays(L)} (that one kills it).` : `A full ${esc(un)} stack would pay about ${Math.round(s.fullPd)}.`;
+  const avg = s.finPd !== null && s.finPd !== undefined
+    ? `If you kill the whole landing with ${esc(u.n)}, it averages about <b>${Math.round(s.finPd)}</b> per deployment, ` + (u.c === '80' ? 'and full stacks do a bit better than small sends, thanks to the bigger Numbers bonus.' : 'whether you use small sends or full stacks.')
+    : `Each send after it pays less, so killing the whole landing with ${esc(u.n)} averages much lower.`;
+  return `<span class="tip"><button type="button" aria-label="More about this">?</button><span>${full}<br><br>The ${Math.round(s.pd)} is only for that first smaller send: it takes the easy part and leaves the rest. ${avg} So smaller sends are best when the rest goes to other players, or to a different army of yours that hits what's left harder.<br><br><b>Why smaller sends?</b> Your damage is spread over the Cladith types by how much health each has left. ${esc(un)} hurts <b>${nm(hi)}</b> the most, so they lose health fastest, and more and more of what's left is <b>${nm(lo)}</b>, which ${esc(un)} hurts less. A smaller send ends sooner, while more of its damage still lands on ${nm(hi)}.</span></span>`;
 }
 
 /* hover for "stop at": what's left at that point and which of your armies handles it */
