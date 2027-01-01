@@ -302,7 +302,7 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px;margin:0}
         <li>Attack per unit = (base + training) × (1 + Gates + Battle Center Branches + Outpost + Crystal) × Global Military Power × morale × beacon Black core × Medicine ×1.25 × Munitions ×2 (×1.5 under Signal Jamming) × field × your units against this landing.</li>
         <li>The fight runs 5 minutes and units die evenly. Medicine gives +20% unit health; Toxic Bloom makes Infantry 25% frailer.</li>
         <li>Infantry also gets its Numbers multiplier: the bigger the Infantry send, the more attack each one has. A 5,000 deployment send (100k Infantry) gets about ×2.0, a 12,600 send about ×2.4, and a 15,270 send about ×2.5 (×2 at most under Suppression Grid). It's based on how many are still alive, so it fades as your Infantry die during the fight. That's why a bigger send that kills faster loses fewer Infantry, and why a short finishing send can pay more than the first one.</li>
-        <li>Scores are for killing the whole landing yourself, the cheapest way your armies can: one army, or one army first and a second to finish when that pays 3%+ more. For APC, Tanks, Mech and Aircraft, send size doesn't change the pay (each unit pays by what's left when it hits), so only the total counts. Infantry pays more in full stacks, thanks to the Numbers bonus. Best army picks from the armies you own; each army's own tab uses that army alone.</li>
+        <li>Each row is the best plan with the armies you own: full stacks of one army, or one army first and a second after it. A send only counts if it pays over your cutoff, so some rows kill the landing and some say "then leave it": take the good part and leave the rest for other players. For APC, Tanks, Mech and Aircraft, send size doesn't change the pay (each unit pays by what's left when it hits), so only the total counts. Infantry pays more in full stacks, thanks to the Numbers bonus. Each army's own tab uses that army alone.</li>
         <li>Score = Chromium earned ÷ deployment lost. What the lost units cost to build is not counted, unless you turn on "Subtract unit cost".</li>
       </ol>
       </div>
@@ -744,7 +744,8 @@ function row(s, i, S, now, chipOn) {
     <div class="plan"><span class="${w.cls}">${cap1(w.bold)}</span><span class="meta">${w.line} · <button type="button" class="deadb" data-dead="${esc(dkey(d))}" title="Hides it on this computer only">Mark dead</button></span>${stake}</div></li>`;
 }
 
-/* ---- Solo kill: the cheapest way to kill the whole landing yourself, one army or two in a row ---- */
+/* ---- Plan: the best sends on each landing with the armies you own. A send is worth making if it pays over
+   your cutoff, so the plan may kill it or take the good part and leave the rest for others. ---- */
 const SOLO = new Map();
 function soloRun(d, v, k, n, c, max, med) {
   let dep = 0, cr = 0, sends = 0; const pays = []; c = Object.assign({}, c);
@@ -755,77 +756,103 @@ function soloRun(d, v, k, n, c, max, med) {
   return {c, dep, cr, sends, pays, dead: sum(c) < 1000};
 }
 function solo(d, S, list) {
-  const rb = regionBonus(d.id, S), key = dkey(d) + '|' + list.map(v => v.c).join('') + '|' + rb.lvl + ':' + rb.cry + '|' + JSON.stringify(Object.assign({}, S, {stop: 0}));
+  const rb = regionBonus(d.id, S), key = dkey(d) + '|' + list.map(v => v.c).join('') + '|' + rb.lvl + ':' + rb.cry + '|' + JSON.stringify(S);
   if (SOLO.has(key)) return SOLO.get(key);
   if (SOLO.size > 400) SOLO.clear();
-  const comp = liveComp(d); let best = null;
-  const kits = {}, singles = {};
+  const comp = liveComp(d), cut = Math.max(S.stop, 1), kits = {}, full = {};
+  let one = null, two = null, kill = null;
+  /* value of a plan = Chromium minus what its deployment would earn at your cutoff */
+  const take = q => {
+    if (q.dep <= 0) return;
+    q.pd = q.cr / q.dep; q.net = q.cr - cut * q.dep;
+    if (q.dead && (!kill || q.pd > kill.pd)) kill = q;
+    if (q.b) { if (!two || q.net > two.net) two = q; } else if (!one || q.net > one.net) one = q;
+  };
   if (sum(comp) >= 1000) {
-    for (const v of list) {
-      kits[v.c] = armyKit(d, v, S);
-      const r = soloRun(d, v, kits[v.c], kits[v.c].n, comp, 60, S.med);
-      singles[v.c] = r;
-      if (r.dead && r.dep > 0 && (!best || r.cr / r.dep > best.pd)) best = {pd: r.cr / r.dep, a: v, b: null, r};
-    }
-    /* army A for a while (any send size pays the same for non-Infantry), then full stacks of B to kill it */
-    let two = null;
-    for (const a of list) for (const b of list) {
-      if (a === b) continue;
-      const ka = kits[a.c], kb = kits[b.c], sa = singles[a.c];
-      const ch = a.c === '80' ? ka.n : Math.max(1, Math.round(ka.n / 8), Math.round((sa.dead ? sa.dep / a.size : 60 * ka.n) / 40));
+    for (const v of list) { kits[v.c] = armyKit(d, v, S); full[v.c] = soloRun(d, v, kits[v.c], kits[v.c].n, comp, 60, S.med); }
+    for (const a of list) {
+      const ka = kits[a.c], fa = full[a.c];
+      /* non-Infantry pay doesn't depend on send size, so step in small pieces; Infantry goes in full stacks */
+      const ch = a.c === '80' ? ka.n : Math.max(1, Math.round(ka.n / 8), Math.round((fa.dead ? fa.dep / a.size : 60 * ka.n) / 40));
       let c = comp, dep = 0, cr = 0, sent = 0;
       for (let i = 0; i < 60 && sum(c) >= 1000; i++) {
         const f = fight(d, a, ch, c, ka.mx, ka.a0, S.med), lost = f.lost * a.size;
         dep += lost; cr += f.dmg * ka.P - ka.K * lost; sent += ch; c = f.c;
-        if (sum(c) < 1000) break;
-        const r = soloRun(d, b, kb, kb.n, c, 40, S.med);
-        if (!r.dead) continue;
-        const pd = (cr + r.cr) / (dep + r.dep);
-        if (!two || pd > two.pd) two = {pd, a, b, aDep: dep, aN: sent, aPd: cr / dep, r};
+        const dead = sum(c) < 1000, base = {a, aN: sent, aDep: dep, aCr: cr, aSends: i + 1};
+        take(Object.assign({b: null, cr, dep, dead, c}, base));
+        if (dead) break;
+        for (const b of list) {
+          if (b === a) continue;
+          const kb = kits[b.c]; let cb = c, db = 0, rb2 = 0;
+          for (let j = 1; j <= 40 && sum(cb) >= 1000; j++) {
+            const g = fight(d, b, kb.n, cb, kb.mx, kb.a0, S.med), l = g.lost * b.size;
+            db += l; rb2 += g.dmg * kb.P - kb.K * l; cb = g.c;
+            take(Object.assign({b, bSends: j, bDep: db, bCr: rb2, cr: cr + rb2, dep: dep + db, dead: sum(cb) < 1000, c: cb}, base));
+          }
+        }
       }
     }
-    /* two armies only when it pays 3%+ more than the best single army */
-    if (two && (!best || two.pd > best.pd * 1.03)) best = two;
-    if (best) best.alone = list.filter(v => singles[v.c] && singles[v.c].dead && singles[v.c].dep > 0).map(v => ({u: v, pd: singles[v.c].cr / singles[v.c].dep})).sort((x, y) => y.pd - x.pd);
+  }
+  /* a second army only when it adds 3%+ */
+  let best = one && one.net > 0 ? one : null;
+  if (two && two.net > 0 && (!best || two.net > best.net * 1.03)) best = two;
+  /* one army that kills it: show it as full stacks */
+  if (best && !best.b && best.dead && best.a.c !== '80') { const r = full[best.a.c]; best = Object.assign({}, best, {cr: r.cr, dep: r.dep, pd: r.cr / r.dep}); }
+  if (best) {
+    best.kill = kill; best.r = best.b ? null : full[best.a.c];
+    best.alone = list.filter(v => full[v.c] && full[v.c].dead && full[v.c].dep > 0).map(v => ({u: v, pd: full[v.c].cr / full[v.c].dep})).sort((x, y) => y.pd - x.pd);
   }
   SOLO.set(key, best);
   return best;
 }
-/* the row object: score() fields for army A, plus the plan; pd = Chromium per deployment for the whole kill */
+/* the row object: score() fields for the first army, plus the plan; pd = the plan's Chromium per deployment */
 function planRow(d, S, list) {
-  const p = solo(d, S, list);
-  if (p) { const s = score(d, p.a, S); return s ? Object.assign(s, {plan: p, pd: p.pd, skimPd: s.pd}) : null; }
+  const p = solo(d, S, list) || solo(d, Object.assign({}, S, {stop: 0}), list);
+  if (p) { const s = score(d, p.a, S); return s ? Object.assign(s, {plan: p, pd: p.pd}) : null; }
   const sc = list.map(u => score(d, u, S)).filter(s => s && s.fullPd > 0).sort((a, b) => b.fullPd - a.fullPd)[0];
-  return sc ? Object.assign(sc, {plan: null, pd: sc.fullPd, skimPd: sc.pd}) : null;
+  return sc ? Object.assign(sc, {plan: null, pd: sc.fullPd}) : null;
 }
 const stackTxt = (k, v) => (k === 1 ? 'a full ' : k + ' full ') + uname1(v) + (k === 1 ? ' stack' : ' stacks');
 const amtTxt = (dep, n, v) => 'about ' + (Math.round(dep / 10) * 10).toLocaleString() + ' deployment' + (v.c === '80' ? ' of Infantry' : ' (' + Math.round(n).toLocaleString() + ' ' + v.n + ')');
-function soloTxt(s, S) {
-  const p = s.plan, u = s.u;
-  if (!p) return {cls: 'go', bold: 'Keep hitting', line: `Too big to kill in 60 full stacks. A full stack pays about ${Math.round(s.fullPd)}.`};
-  const r = p.r;
-  if (!p.b) {
-    if (r.sends === 1) return {cls: 'go', bold: 'One send kills it', line: `Kills it with ${sizeTxt(s)} or more${killMore(s)}`};
-    const L = r.pays.map(v => Math.round(v));
-    const last = u.c === '80' && L.length > 1 && L[L.length - 1] > L[0] * 1.05 ? ' The last one pays more: it ends early, so your Numbers bonus stays high the whole fight.' : '';
-    return {cls: 'go', bold: `Finish it (${r.sends} full sends)`, line: `Send full stacks. They pay about ${joinPays(L)} (that one kills it).${last}` + planTip(s, S)};
+function killLine(s) {
+  const a = s.killMin, b = s.killBest, u = s.u;
+  const x = u.c === '80' ? a || s : s;
+  let t = `${Math.round(x.n * u.size).toLocaleString()} deployment${u.c === '80' ? '' : ' (' + x.n.toLocaleString() + ' ' + u.n + ')'} or more`;
+  if (u.c === '80' && a && b) {
+    const fullB = s.fullPd >= b.pd * 0.97, top = fullB ? s.fullPd : b.pd;
+    if (top >= a.pd * 1.05) t += `, but ${fullB ? 'a max deployment send' : 'about ' + Math.round(b.n * u.size).toLocaleString() + ' deployment'} pays more Chromium per deployment (${Math.round(top)} vs ${Math.round(a.pd)} at the minimum), due to a bigger Infantry Numbers ATK bonus`;
   }
-  const A = p.a.c === '80' ? stackTxt(Math.round(p.aN / Math.max(1, Math.floor(S.cap / p.a.size))), p.a) : amtTxt(p.aDep, p.aN, p.a);
-  const ns = Math.ceil(p.aDep / S.cap - 0.02), split = p.a.c === '80' ? '' : ` The ${esc(p.a.n)} can go in ${ns <= 1 ? 'one send or several' : ns + ' sends or more'}: it pays the same.`;
-  return {cls: 'go', bold: `Send ${A}, then ${stackTxt(r.sends, p.b)}`, line: `That kills it.${split}` + planTip(s, S)};
+  return t + '.';
+}
+function soloTxt(s, S) {
+  const p = s.plan;
+  if (!p) return {cls: 'go', bold: 'Keep hitting', line: `A full stack pays about ${Math.round(s.fullPd)}.`};
+  const leave = S.stop > 0 ? `After that it pays under your cutoff of ${S.stop}, so leave the rest for others.` : 'After that it pays almost nothing, so leave the rest for others.';
+  const A = p.a.c === '80' ? stackTxt(p.aSends, p.a) : amtTxt(p.aDep, p.aN, p.a);
+  if (!p.b) {
+    if (!p.dead) return {cls: 'go', bold: `Send ${A}, then leave it`, line: leave + planTip(s, S)};
+    if (p.r.sends === 1) return {cls: 'go', bold: 'One send kills it', line: killLine(s)};
+    const L = p.r.pays.map(v => Math.round(v));
+    const last = p.a.c === '80' && L.length > 1 && L[L.length - 1] > L[0] * 1.05 ? ' The last one pays more: it ends early, so your Numbers bonus stays high the whole fight.' : '';
+    return {cls: 'go', bold: `Finish it (${p.r.sends} full sends)`, line: `They pay about ${joinPays(L)}.${last}` + planTip(s, S)};
+  }
+  const B = stackTxt(p.bSends, p.b);
+  if (p.dead) return {cls: 'go', bold: `Send ${A}, then ${B}`, line: planTip(s, S)};
+  return {cls: 'go', bold: `Send ${A}, then ${B}, then leave it`, line: leave + planTip(s, S)};
 }
 /* the "?" on plan rows */
 function planTip(s, S) {
-  const p = s.plan, u = s.u, d = s.d, nm = x => esc(x.name || x.key), parts = [];
+  const p = s.plan, d = s.d, nm = x => esc(x.name || x.key), parts = [];
   if (p.b) {
     const live = d.units.filter(x => x.hp > 0), m = x => (x.matrix || {})[p.a.c] ?? 1;
     const hi = live.slice().sort((a, b) => m(b) - m(a))[0];
-    parts.push(`<b>Why two armies?</b> ${esc(p.a.n)} hurts <b>${nm(hi)}</b> the most. Once most of those are gone, ${esc(p.b.n)} pays more on what's left, so it takes over. The ${esc(p.a.n)} part pays about ${Math.round(p.aPd)} per deployment and the ${esc(p.b.n)} part about ${Math.round(p.r.cr / p.r.dep)}, so about <b>${Math.round(p.pd)}</b> for the whole kill.`);
-    if (p.a.c !== '80') parts.push(`Send size doesn't change what ${esc(p.a.n)} pays: each one pays by what's left when it hits, so one big send or a few small ones come out the same. (Infantry is different: bigger stacks pay more, thanks to the Numbers bonus.)`);
+    parts.push(`<b>Why two armies?</b> ${esc(p.a.n)} hurts <b>${nm(hi)}</b> the most. Once most of those are gone, ${esc(p.b.n)} pays more on what's left, so it takes over. The ${esc(p.a.n)} part pays about ${Math.round(p.aCr / p.aDep)} per deployment and the ${esc(p.b.n)} part about ${Math.round(p.bCr / p.bDep)}, so about <b>${Math.round(p.pd)}</b> overall.`);
   }
-  const alone = (p.alone || []).filter(x => p.b || x.u.c !== u.c).slice(0, 3);
-  if (alone.length) parts.push('Killing it with one army alone pays about ' + alone.map(x => `${Math.round(x.pd)} with ${esc(x.u.n)}`).join(', ') + '.');
-  if (!s.fullOK && !s.kill1 && s.skimPd > p.pd * 1.05) parts.push(`If other players will finish it, your best single send here is ${sizeTxt(s)}${u.c === '80' ? ' of Infantry' : ''}, at about ${Math.round(s.skimPd)} per deployment: it takes the easy part and leaves the rest.`);
+  if (p.a.c !== '80' && (p.b || !p.dead)) parts.push(`Send size doesn't change what ${esc(p.a.n)} pays: one big send or a few small ones come out the same. (Infantry is different: bigger stacks pay more, thanks to the Numbers bonus.)`);
+  if (!p.dead) parts.push(`<b>Why leave it?</b> After these sends, every army you own pays under your cutoff of ${S.stop} on what's left.` + (p.kill ? ` The best plan that kills it averages about ${Math.round(p.kill.pd)} per deployment.` : ''));
+  /* only when the plan mixes armies or leaves the rest: the simple alternative that kills it */
+  const alone = p.b || !p.dead ? (p.alone || []).slice(0, 3) : [];
+  if (alone.length) parts.push('Killing it with only one unit type pays about ' + alone.map(x => `${Math.round(x.pd)} with only ${esc(x.u.n)}`).join(', ') + '.');
   return parts.length ? `<span class="tip"><button type="button" aria-label="More about this">?</button><span>${parts.join('<br><br>')}</span></span>` : '';
 }
 
@@ -1068,9 +1095,9 @@ function render() {
     const mixL = Object.entries(cnt).sort((a, b) => b[1] - a[1]);
     const g = good.length, rest = mixL.slice(1).map(([n, k]) => `${n} on ${k}`);
     const mix = !mixL.length ? '' : mixL.length === 1
-      ? `${mixL[0][0]} is the best plan on all ${g} Cladith landing${g > 1 ? 's' : ''} above your cutoff.`
-      : `${mixL[0][0]} is the best plan on ${mixL[0][1]} of the ${g} Cladith landings above your cutoff, ` + (rest.length > 1 ? rest.slice(0, -1).join(', ') + ' and ' + rest[rest.length - 1] : 'and ' + rest[0]) + '.';
-    $('lead').innerHTML = `<b>${esc(label(r0.d))}</b> pays the most: about ${Math.round(r0.pd)} Chromium per deployment with ${esc(pn(r0))}, killing it yourself.` + (g ? ' ' + esc(mix) : ` Nothing beats your cutoff of ${S.stop} right now.`);
+      ? `${mixL[0][0]} is best on all ${g} Cladith landing${g > 1 ? 's' : ''} above your cutoff.`
+      : `${mixL[0][0]} is best on ${mixL[0][1]} of the ${g} Cladith landings above your cutoff, ` + (rest.length > 1 ? rest.slice(0, -1).join(', ') + ' and ' + rest[rest.length - 1] : 'and ' + rest[0]) + '.';
+    $('lead').innerHTML = `<b>${esc(label(r0.d))}</b> pays the most: about ${Math.round(r0.pd)} Chromium per deployment with ${esc(pn(r0))}.` + (g ? ' ' + esc(mix) : ` Nothing beats your cutoff of ${S.stop} right now.`);
   } else {
     $('lead').innerHTML = good.length
       ? `<b>${esc(label(r0.d))}</b> pays the most for ${esc(tab.n)}: about ${Math.round(r0.pd)} Chromium per deployment. ${good.length} landing${good.length > 1 ? 's' : ''} beat your cutoff of ${S.stop}.`
@@ -1078,7 +1105,7 @@ function render() {
   }
   last = {rows, S, r0};
   renderCheck();
-  $('hcol').textContent = (S.net ? 'Net Chromium per deployment' : 'Chromium per deployment') + ' · killing it yourself';
+  $('hcol').textContent = (S.net ? 'Net Chromium per deployment' : 'Chromium per deployment') + (all ? ' · best unit type' : '');
   $('list').innerHTML = good.map((s, i) => row(s, i, S, now, all)).join('');
   $('list2').innerHTML = bad.map((s, i) => row(s, good.length + i, S, now, all)).join('');
   cutCount();
@@ -1097,7 +1124,7 @@ function render() {
   const top = Math.max(1, Math.min(40, parseInt($('top').value) || 12));
   const head = '**' + ($('title').value || 'Cladith scouting report') + '** (by efficiency)\n'
     + 'Assumes: ' + (all ? 'best army for each landing' : 'full ' + (tab.c === '80' ? 'Infantry stacks' : tab.n + ' sends')) + ', ' + bst + ', fields included, survivors refunded' + (S.net ? ', lost units\' cost subtracted' : '') + '.\n';
-  $('out').value = head + good.slice(0, top).map((s, i) => `${i + 1}. ${label(s.d)}: ${all ? (s.plan && s.plan.b ? s.u.n + ' then ' + s.plan.b.n : s.u.n) + ', ' : ''}${s.plan ? 'finish it' : 'keep hitting'}`).join('\n');
+  $('out').value = head + good.slice(0, top).map((s, i) => `${i + 1}. ${label(s.d)}: ${all ? (s.plan && s.plan.b ? s.u.n + ' then ' + s.plan.b.n : s.u.n) + ', ' : ''}${!s.plan ? 'keep hitting' : s.plan.dead ? 'finish it' : 'take the good part, don\'t finish'}`).join('\n');
   save();
 }
 
