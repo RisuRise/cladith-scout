@@ -98,6 +98,8 @@ ol{list-style:none;margin:0;padding:0}
 .plan{font-size:15px}
 .go{font-weight:600}
 .stop{font-weight:600;color:var(--acc)}
+.warn{font-weight:700;color:light-dark(#b45309,#ffc773)}
+.warnb{font-size:13px;font-weight:700;color:light-dark(#b45309,#ffc773);border:1.5px solid currentColor;border-radius:999px;padding:1px 9px;white-space:nowrap}
 .low .stop,.low .go{color:var(--mut)}
 .me{display:block;font-size:13px;color:var(--sup);font-weight:600}
 .under{margin-top:14px;border:1px solid var(--line);border-radius:10px}
@@ -679,9 +681,11 @@ function score(d, u, S) {
     fullOK = best === full;
     top = Math.max(...tries.filter(t => t.kill).map(t => t.pd));
   }
-  let c = Object.assign({}, comp), sends = 0;
-  while (sum(c) >= 1000 && sends < 12) { c = F(nmax, c).c; sends++; }
+  let c = Object.assign({}, comp), sends = 0, fd = 0, fl = 0, endC = c, ladder = [];
+  while (sum(c) >= 1000 && sends < 12) { endC = c; const f = F(nmax, c); ladder.push(per(f)); fd += f.dmg; fl += f.lost * u.size; c = f.c; sends++; }
   const killable = sum(c) < 1000;
+  const finPd = killable && fl > 0 ? fd * P / fl - K : null;
+  const after = !fullOK && !best.kill ? F(best.n, comp).c : null;
   let stopAt = null, rest = null;
   c = Object.assign({}, comp);
   const step = Math.max(1, Math.round(nmax / 8));
@@ -694,7 +698,7 @@ function score(d, u, S) {
   const tail = d.units.filter(x => x.hp > 0 && (x.matrix[u.c] ?? 1) < 1).map(x => x.name || x.key);
   let bl = 0; for (const t in comp) bl += comp[t] * mx[t];
   const atk = a0 * bl / hp * (u.c === '80' ? numbers(nmax, d.effect_mods.inf_cap || 0, d.rules) : 1);
-  return {d, u, atk, pd: top, gross: top + K, K, n: best.n, dep: best.n * u.size, kill1: best.kill, fullOK, fullPd: full.pd, sends: killable ? sends : null,
+  return {d, u, atk, pd: top, gross: top + K, K, n: best.n, dep: best.n * u.size, kill1: best.kill, fullOK, fullPd: full.pd, sends: killable ? sends : null, finPd, after, endC, ladder,
     stopAt, rest, below: stopAt !== null && stopAt >= hp * 0.999, hp, pool: pool(d), P, tail, bonus};
 }
 
@@ -704,6 +708,8 @@ function plan(s, u, folded) {
   if (s.below && !folded) return {cls: 'stop', txt: 'below your cutoff', pub: 'skip for now'};
   if (s.kill1) return {cls: 'go', txt: 'one send kills it', pub: 'finish it'};
   if (s.stopAt !== null && !s.below) { const at = s.stopAt >= 1e7 ? Math.round(s.stopAt / 1e6) + 'M' : fmtM(s.stopAt); return {cls: 'stop', txt: 'one send, stop at ' + at, pub: 'stop around ' + at + ' (don\'t finish)'}; }
+  if (s.sends && !s.fullOK && s.after && s.below) return {cls: 'warn', txt: '⚠ Send only about ' + Math.round(s.dep).toLocaleString() + ' deployment' + (u.c === '80' ? '' : ' (' + s.n.toLocaleString() + ' ' + u.n + ')') + ', not a full stack', pub: 'finish it', skim: true, warn: true};
+  if (s.sends && !s.fullOK && s.after) return {cls: 'go', txt: 'pay drops as it dies (' + s.sends + ' full send' + (s.sends > 1 ? 's' : '') + ' to kill)', pub: 'finish it', skim: true};
   if (s.sends) return {cls: 'go', txt: 'finish it (' + s.sends + ' full send' + (s.sends > 1 ? 's' : '') + ')', pub: 'finish it'};
   return {cls: 'go', txt: 'keep hitting', pub: 'keep hitting'};
 }
@@ -731,8 +737,8 @@ function row(s, i, S, now, chipOn) {
   const chip = chipOn ? `<span class="unit u${u.c}">${esc(u.n)}</span>` : '';
   return `<li class="row${s.pd < S.stop ? ' low' : ''}"><span class="rk">${i + 1}</span>
     <div class="who"><a href="${link}" target="_blank" rel="noopener" title="${esc(fields)}">${esc(label(d))}</a><span class="meta">${meta}</span></div>
-    <div class="sc"><span class="val">${Math.round(s.pd)}</span>${chip}</div>
-    <div class="plan"><span class="${p.cls}">${esc(cap1(p.txt))}${s.stopAt !== null && !s.below && !s.kill1 ? whyStop(s, S) : ''}</span><span class="meta">${s.fullOK ? 'Send a full stack' : s.kill1 ? `Kills it with about ${Math.round(s.dep).toLocaleString()} deployment${esc(units)} or more` : `Pays best in smaller sends (about ${Math.round(s.dep).toLocaleString()} deployment${esc(units.replace(/^ \((.*)\)$/, ', $1'))}). A full stack pays about ${Math.round(s.fullPd)}${whySmall(s)}`} · <button type="button" class="deadb" data-dead="${esc(dkey(d))}" title="Hides it on this computer only">Mark dead</button></span>${stake}</div></li>`;
+    <div class="sc"><span class="val">${Math.round(s.pd)}</span>${chip}${p.warn ? `<span class="warnb" title="Only a smaller send reaches this score. A full stack pays about ${Math.round(s.fullPd)}, under your cutoff.">⚠ small send only</span>` : ''}</div>
+    <div class="plan"><span class="${p.cls}">${esc(cap1(p.txt))}${s.stopAt !== null && !s.below && !s.kill1 ? whyStop(s, S) : ''}</span><span class="meta">${s.fullOK ? fullLine(s, S, p) : s.kill1 ? `Kills it with about ${Math.round(s.dep).toLocaleString()} deployment${esc(units)} or more` : (p.skim ? skimLine(s, S) + whySmall(s) : `Pays most in a send of about ${Math.round(s.dep).toLocaleString()} deployment${esc(units.replace(/^ \((.*)\)$/, ', $1'))}. A full stack pays about ${Math.round(s.fullPd)}. ${s.sends ? ladderTxt(s, S, 'Full sends pay about', true) : ''}${whySmall(s)}`)} · <button type="button" class="deadb" data-dead="${esc(dkey(d))}" title="Hides it on this computer only">Mark dead</button></span>${stake}</div></li>`;
 }
 
 /* hover for "stop at": what's left at that point and which of your armies handles it */
@@ -756,6 +762,70 @@ function whyStop(s, S) {
   return `<span class="tip"><button type="button" aria-label="Why stop here">?</button><span><b>Why stop at ${at}?</b> By then what's left is mostly:${list}Another full ${esc(un)} send from there would pay under your cutoff of ${S.stop} per deployment.<br><br>${next}</span></span>`;
 }
 
+/* skim rows: what the smaller send takes, what it leaves, and who should finish */
+/* one full send of army v on composition comp: Chromium per deployment point lost */
+function armyKit(d, v, S) {
+  const mx = {}; for (const x of d.units) mx[x.key] = (x.matrix || {})[v.c] ?? 1;
+  return {mx, a0: attack(d, v, regionBonus(d.id, S), S), P: pool(d) * (1 + S.bonus / 100) / d.landed_hp, n: Math.max(1, Math.floor(S.cap / v.size)), K: costCr(v, S)};
+}
+function sendPd(d, v, S, comp, kit) {
+  const k = kit || armyKit(d, v, S), f = fight(d, v, k.n, comp, k.mx, k.a0, S.med);
+  return f.lost > 0 ? f.dmg * k.P / (f.lost * v.size) - k.K : 0;
+}
+const hpTxt = v => v >= 1e7 ? Math.round(v / 1e6) + 'M' : fmtM(v);
+
+/* send-by-send pay of full stacks from the current health, plus where it drops under the cutoff */
+function ladderTxt(s, S, lead, cutNote) {
+  const L = (s.ladder || []).map(v => Math.round(v));
+  if (L.length < 2) return '';
+  const shown = L.length <= 5 ? L : L.slice(0, 3);
+  let t = `${lead} ${shown.slice(0, -1).join(', ')}${L.length <= 5 ? ', then ' : ', '}${shown[shown.length - 1]}`
+    + (L.length <= 5 ? ' (that one kills it). ' : `, falling to about ${L[L.length - 1]} by send ${L.length} (kills it). `);
+  const k = L.findIndex(v => v < S.stop);
+  if (cutNote && k > 0) t += k === L.length - 1 ? `The last one pays under your cutoff of ${S.stop}. ` : `From send ${k + 1} on, it pays under your cutoff of ${S.stop}. `;
+  return t;
+}
+
+/* walk the kill in small steps of this army; find where another of your armies pays more */
+function switchTxt(s, S) {
+  const d = s.d, u = s.u, un = uname1(u), comp = {};
+  for (const x of d.units) if (x.hp > 0) comp[x.key] = x.hp;
+  const me = armyKit(d, u, S), alts = UNITS.filter(v => v.c !== u.c && $('own' + v.c).checked).map(v => ({v, k: armyKit(d, v, S)}));
+  const hp0 = sum(comp), step = Math.max(1, Math.round(me.n / 8));
+  let c = Object.assign({}, comp), sw = null;
+  for (let i = 0; i < 160 && sum(c) >= 1000 && alts.length; i++) {
+    const mine = sendPd(d, u, S, c, me);
+    for (const a of alts) { const pd = sendPd(d, a.v, S, c, a.k); if (pd > mine * 1.05 && (!sw || pd > sw.pd)) sw = {hp: sum(c), v: a.v, pd, mine}; }
+    if (sw) break;
+    c = fight(d, u, step, c, me.mx, me.a0, S.med).c;
+  }
+  if (!sw || sw.hp < hp0 * 0.1) return '';
+  return sw.hp >= hp0 * 0.97
+    ? `<b>${esc(sw.v.n)}</b> already pays more than full ${esc(un)} sends here (about ${Math.round(sw.pd)} vs ${Math.round(sw.mine)}). `
+    : `Once it's under about <b>${hpTxt(sw.hp)} HP</b>, <b>${esc(sw.v.n)}</b> pays more (about ${Math.round(sw.pd)} vs ${esc(un)} ${Math.round(sw.mine)}), so switch then. `;
+}
+
+/* rows where a full stack is the advice: list what each send pays when it takes several */
+function fullLine(s, S, p) {
+  if (!s.sends || s.sends < 2) return 'Send a full stack';
+  return 'Send full stacks. ' + ladderTxt(s, S, 'They pay about', true) + (p.cls === 'stop' ? '' : switchTxt(s, S));
+}
+
+/* rows where pay per deployment falls during the kill: send-by-send pay, and when another army takes over */
+function skimLine(s, S) {
+  const d = s.d, u = s.u, un = uname1(u), comp = {};
+  for (const x of d.units) if (x.hp > 0) comp[x.key] = x.hp;
+  const m = x => (x.matrix || {})[u.c] ?? 1, f2 = v => +v.toFixed(2), nm = x => esc(x.name || x.key);
+  const live = d.units.filter(x => x.hp > 0);
+  const hi = live.slice().sort((a, b) => m(b) - m(a))[0];
+  const lo = live.filter(x => x !== hi).sort((a, b) => b.hp - a.hp)[0];
+  let t = s.below ? `A full ${esc(un)} stack pays only about <b>${Math.round(s.fullPd)}</b> here, under your cutoff of ${S.stop}. The ${Math.round(s.pd)} is only for that smaller send, which hits the ${nm(hi)} before they thin out.<br>` : '';
+  t += 'Pay per deployment falls during the kill' + (lo ? `: ${esc(un)} hits <b>${nm(hi)}</b> ×${f2(m(hi))} but <b>${nm(lo)}</b> only ×${f2(m(lo))}, and the ${nm(hi)} die first. ` : '. ');
+  t += ladderTxt(s, S, `Full ${esc(un)} sends pay about`, !s.below) + switchTxt(s, S);
+  if (!s.below) t += `The score (${Math.round(s.pd)}) is for a smaller first send: about ${Math.round(s.dep).toLocaleString()} deployment${u.c === '80' ? '' : ' (' + s.n.toLocaleString() + ' ' + esc(u.n) + ')'}, before the ${nm(hi)} thin out.`;
+  return t;
+}
+
 /* hover for "smaller sends": bigger sends use up the best targets */
 function whySmall(s) {
   const d = s.d, u = s.u, un = uname1(u);
@@ -764,8 +834,8 @@ function whySmall(s) {
   const m = x => (x.matrix || {})[u.c] ?? 1;
   const hi = live.slice().sort((a, b) => m(b) - m(a))[0];
   const lo = live.filter(x => x !== hi).sort((a, b) => b.hp - a.hp)[0];
-  const bonus = u.c === '80' ? 'Bigger Infantry stacks hit harder, but here this outweighs it. ' : '';
-  return `<span class="tip"><button type="button" aria-label="Why smaller sends">?</button><span><b>Why smaller sends?</b> Units don't pick targets. Each minute, their damage is split across the Cladith types by each type's share of the health, then multiplied by your matchup against it.<br><br>So types you hit hard (<b>${esc(hi.name || hi.key)}</b> ×${+m(hi).toFixed(2)}) shrink fastest. In a bigger send, more of the damage ends up on types you hit weakly (<b>${esc(lo.name || lo.key)}</b> ×${+m(lo).toFixed(2)}), so each extra deployment point pays less. ${bonus}<br><br>The score uses the better size. A full stack still works, at about ${Math.round(s.fullPd)} per deployment.</span></span>`;
+  const fin = u.c === '80' ? 'If you finish it yourself, full stacks are best (bigger Infantry stacks hit harder).' : 'If you finish it yourself, splitting doesn\'t help: the whole kill costs about the same deployment either way.';
+  return `<span class="tip"><button type="button" aria-label="Why does pay drop">?</button><span><b>Why does pay drop?</b> Units don't pick targets. Each minute, their damage is split across the Cladith types by each type's share of the health, then multiplied by your matchup against it.<br><br>So <b>${esc(hi.name || hi.key)}</b> (×${+m(hi).toFixed(2)}) shrinks fastest, and the longer a fight runs, the more of your damage lands on <b>${esc(lo.name || lo.key)}</b> (×${+m(lo).toFixed(2)}). That's also why a smaller first send pays more per deployment: it ends before that.<br><br>${fin} The smaller send only comes out ahead when another of your armies, or other players, take what's left.<br><br>A full ${esc(un)} stack pays about ${Math.round(s.fullPd)} per deployment.</span></span>`;
 }
 
 function cutCount() {
