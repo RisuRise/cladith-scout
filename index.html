@@ -12,7 +12,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fffafc,#16131d);--ink:light-dark(#2b2233,#f4eefa);--mut:light-dark(#6e6380,#b4aac6);--line:light-dark(#eddff0,#2f2a3b);--panel:light-dark(#faf2f8,#1e1a28);--acc:light-dark(#d9578f,#ff9cc6);--sup:light-dark(#6f5bd0,#bcadff);--gray:light-dark(#cfc4d8,#4b4459);--warn:light-dark(#fff0f5,#3a1f2e);--tip:light-dark(#2b2233,#f4eefa);--tipink:light-dark(#ffffff,#1d1825);--priink:light-dark(#ffffff,#2a1424);--chipink:light-dark(#ffffff,#1b1622);--c80:light-dark(#2e9c6f,#8fe3bf);--c82:light-dark(#d4742f,#ffc49b);--c84:light-dark(#3780c4,#9dd0ff);--c86:light-dark(#7a5bd6,#c9b6ff);--c85:light-dark(#b88a12,#ffe08a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:16px}
+html{scroll-padding-top:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 .band{padding-block:clamp(16px,2.5vw,32px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 .wrap{max-width:1240px;margin:0 auto}
@@ -26,7 +26,7 @@ a{color:inherit}
 .top{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between}
 .sub{color:var(--mut);margin:2px 0 0}
 .hd.band{padding-block:14px}
-.scan{font-size:14px;color:var(--mut);margin:0;white-space:nowrap}
+.scan{display:block;font-size:14px;color:var(--mut);margin:2px 0 0;overflow-wrap:anywhere}
 #stale{display:block;font-size:14px;margin-top:2px}#stale[hidden]{display:none}
 button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
 button:hover,.btn:hover{border-color:var(--ink)}
@@ -826,7 +826,9 @@ function planRow(d, S, list) {
   return sc ? Object.assign(sc, {plan: null, pd: sc.fullPd}) : null;
 }
 const stackTxt = (k, v) => (k === 1 ? 'a full ' : k + ' full ') + uname1(v) + (k === 1 ? ' stack' : ' stacks');
-const amtTxt = (dep, n, v) => 'about ' + (Math.round(dep / 10) * 10).toLocaleString() + ' deployment' + (v.c === '80' ? ' of Infantry' : ' (' + Math.round(n).toLocaleString() + ' ' + v.n + ')');
+/* amounts over 1.5 stacks read as a count of full stacks (a sovereign can take dozens) */
+const amtTxt = (dep, n, v) => { const cap = settings().cap; if (dep > cap * 1.5) return 'about ' + Math.round(dep / cap) + ' full ' + uname1(v) + ' stacks';
+  return 'about ' + (Math.round(dep / 10) * 10).toLocaleString() + ' deployment' + (v.c === '80' ? ' of Infantry' : ' (' + Math.round(n).toLocaleString() + ' ' + v.n + ')'); };
 function killLine(s) {
   const a = s.killMin, b = s.killBest, u = s.u;
   const x = u.c === '80' ? a || s : s;
@@ -1353,5 +1355,15 @@ boot();
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+<script>
+(function () {
+  try { if (localStorage.getItem('cladithScout.owner') === '1') return; } catch (e) {}
+  var s = document.createElement('script');
+  s.async = true;
+  s.src = 'https://gc.zgo.at/count.js';
+  s.setAttribute('data-goatcounter', 'https://risurise.goatcounter.com/count');
+  document.body.appendChild(s);
+})();
+</script>
 </body>
 </html>
